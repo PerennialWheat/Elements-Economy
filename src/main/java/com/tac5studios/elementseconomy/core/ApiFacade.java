@@ -8,6 +8,7 @@ import com.tac5studios.elementsvault.EconomyService;
 import com.tac5studios.elementsvault.Holding;
 import com.tac5studios.elementsvault.Money;
 import com.tac5studios.elementsvault.Result;
+import com.tac5studios.elementsvault.shop.ShopRegistry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 final class ApiFacade implements EconomyService {
 
     private final Economy eco;
+    private final ShopRegistry shopRegistry = new ShopRegistryImpl();
 
     ApiFacade(Economy eco) {
         this.eco = eco;
@@ -156,6 +158,13 @@ final class ApiFacade implements EconomyService {
     @Override
     public Result transfer(Account from, Account to, Money money, Cause cause) {
         return write() ? eco.transfer(from, to, money, cause) : off(money);
+    }
+
+    // ---------- shops ----------
+
+    @Override
+    public Optional<ShopRegistry> shopRegistry() {
+        return read() ? Optional.of(shopRegistry) : Optional.empty();
     }
 
     @Override
