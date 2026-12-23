@@ -222,6 +222,8 @@ sell_above_buy = "{prefix}&cThe sell price can't be higher than the buy price."
 renamed = "{prefix}&7Shop renamed to &f{name}&7."
 # Shop removed.
 removed = "{prefix}&7Shop removed. The container is normal again."
+# Shop owner changed by staff.
+owner_set = "{prefix}&7Shop owner set to &f{owner}&7."
 # Not your shop.
 not_owner = "{prefix}&cThat's not your shop."
 # Bought from a shop.

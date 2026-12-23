@@ -24,7 +24,8 @@ import java.util.UUID;
 public final class Shop {
 
     public final String id;
-    public final UUID owner;
+    /** Owning account UUID: a player, or a synthetic firm/government account UUID. */
+    public UUID owner;
     public String ownerName;
     public final ShopType type;
     public String name;
