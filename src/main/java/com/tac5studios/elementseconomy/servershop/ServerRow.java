@@ -84,11 +84,11 @@ public final class ServerRow {
     }
 
     public boolean buyListed() {
-        return enabled && buyPriced() && item != null;
+        return enabled && buyPriced() && item != null && !item.isEmpty();
     }
 
     public boolean sellListed() {
-        return enabled && sellPriced() && item != null;
+        return enabled && sellPriced() && item != null && !item.isEmpty();
     }
 
     public boolean listed() {
