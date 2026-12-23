@@ -325,7 +325,7 @@ public final class ShopCommands {
         try {
             owner = UUID.fromString(uuidText);
         } catch (IllegalArgumentException ex) {
-            Msg.send(p, "general.bad_amount", "input", uuidText);
+            Msg.send(p, "shop.bad_owner");
             return 0;
         }
         ShopSettingsImpl settings = new ShopSettingsImpl();
