@@ -3,6 +3,7 @@ package com.tac5studios.elementseconomy.servershop;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.messages.Msg;
+import com.tac5studios.elementseconomy.shop.ShopEvents;
 import com.tac5studios.elementseconomy.shop.ShopType;
 import com.tac5studios.elementseconomy.ui.Button;
 import com.tac5studios.elementseconomy.ui.Icons;
@@ -141,12 +142,14 @@ public final class ServerPricingMenu extends Menu {
             }
             row.enabled = !row.enabled;
             ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, p.getUUID());
             refresh();
         }));
         set(22, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
         set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("servershop.menu_remove")), (p, c) -> {
             shop.rows.remove(row.key);
             ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
             back.open(p);
         }));
     }
@@ -162,6 +165,7 @@ public final class ServerPricingMenu extends Menu {
         TextInput.ask(p, title, "", (who, text) -> {
             apply.accept(who, text);
             ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, who.getUUID());
             open(who);
         }, this::open);
     }

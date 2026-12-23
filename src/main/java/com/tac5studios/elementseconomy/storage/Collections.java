@@ -48,5 +48,8 @@ public final class Collections {
     /** Named accounts other mods keep through Elements: Vault (team banks). Key: owner|name|currency. Value: owner, name, currency, amount, created. */
     public static final String NAMED_ACCOUNTS = "named_accounts";
 
+    /** Per-player floating shop display preference. Key: player UUID. Value: { visible }. */
+    public static final String SHOP_PREVIEW_PREFS = "shop_preview_prefs";
+
     private Collections() {}
 }

@@ -9,6 +9,7 @@ import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.messages.Msg;
 import com.tac5studios.elementseconomy.perms.Perm;
+import com.tac5studios.elementseconomy.shop.ShopEvents;
 import com.tac5studios.elementseconomy.shop.ShopType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -148,6 +149,8 @@ public final class ServerShopCommands {
         }
         ServerShop s = new ServerShop(id, name, type);
         ServerShops.add(s);
+        ServerPlayer creator = c.getSource().getPlayer();
+        ShopEvents.created(s, creator == null ? null : creator.getUUID());
         Msg.sendLogged(c.getSource(), "servershop.created", "name", name);
         ServerPlayer p = c.getSource().getPlayer();
         if (p != null && Perm.has(p, Perm.SERVER_SHOP_EDIT)) new ServerEditMenu(s).open(p);
@@ -187,6 +190,7 @@ public final class ServerShopCommands {
                 if (en != null && en.getTags().contains(VILLAGER_TAG)) en.discard();
             }
         }
+        ShopEvents.removed(s, c.getSource().getPlayer() == null ? null : c.getSource().getPlayer().getUUID());
         ServerShops.delete(s);
         Msg.sendLogged(c.getSource(), "servershop.deleted", "name", s.name);
         return 1;
@@ -208,6 +212,7 @@ public final class ServerShopCommands {
                     return 0;
                 }
                 ServerShops.link(s, new ServerShop.Link(kind, ServerShops.entityKey(target.getUUID())));
+                ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.LINK_CHANGED, null, p.getUUID());
                 Msg.sendLogged(c.getSource(), "servershop.linked", "name", s.name, "target", target.getName().getString());
             }
             case ServerShop.Link.VILLAGER -> {
@@ -228,6 +233,7 @@ public final class ServerShopCommands {
                 v.addTag(VILLAGER_TAG);
                 p.serverLevel().addFreshEntity(v);
                 ServerShops.link(s, new ServerShop.Link(kind, ServerShops.entityKey(v.getUUID())));
+                ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.LINK_CHANGED, null, p.getUUID());
                 Msg.sendLogged(c.getSource(), "servershop.linked", "name", s.name, "target", "villager");
             }
             default -> {
@@ -241,6 +247,7 @@ public final class ServerShopCommands {
                     return 0;
                 }
                 ServerShops.link(s, new ServerShop.Link(kind, ServerShops.blockKey(p.level().dimension(), pos)));
+                ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.LINK_CHANGED, null, p.getUUID());
                 Msg.sendLogged(c.getSource(), "servershop.linked", "name", s.name,
                         "target", p.level().getBlockState(pos).getBlock().getName().getString());
             }
@@ -263,6 +270,7 @@ public final class ServerShopCommands {
             }
         }
         if (target != null && target.getTags().contains(VILLAGER_TAG)) target.discard();
+        ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.LINK_CHANGED, null, p.getUUID());
         Msg.sendLogged(c.getSource(), "servershop.unlinked", "name", s.name);
         return 1;
     }

@@ -27,6 +27,29 @@ final class ApiFacade implements EconomyService {
 
     private final Economy eco;
     private final ShopRegistry shopRegistry = new ShopRegistryImpl();
+    private final ShopSettingsImpl settings = new ShopSettingsImpl();
+    private final com.tac5studios.elementsvault.shop.ShopSettings shopSettings =
+            new com.tac5studios.elementsvault.shop.ShopSettings() {
+                @Override
+                public boolean setVisible(com.tac5studios.elementsvault.shop.ShopSource source, String shopId, boolean visible) {
+                    return write() && settings.setVisible(source, shopId, visible);
+                }
+
+                @Override
+                public boolean setHologram(com.tac5studios.elementsvault.shop.ShopSource source, String shopId, boolean hologram) {
+                    return write() && settings.setHologram(source, shopId, hologram);
+                }
+
+                @Override
+                public boolean previewEnabled(UUID player, boolean defaultVisible) {
+                    return read() && settings.previewEnabled(player, defaultVisible);
+                }
+
+                @Override
+                public void setPreviewEnabled(UUID player, boolean visible) {
+                    if (write()) settings.setPreviewEnabled(player, visible);
+                }
+            };
 
     ApiFacade(Economy eco) {
         this.eco = eco;
@@ -165,6 +188,11 @@ final class ApiFacade implements EconomyService {
     @Override
     public Optional<ShopRegistry> shopRegistry() {
         return read() ? Optional.of(shopRegistry) : Optional.empty();
+    }
+
+    @Override
+    public Optional<com.tac5studios.elementsvault.shop.ShopSettings> shopSettings() {
+        return read() || write() ? Optional.of(shopSettings) : Optional.empty();
     }
 
     @Override

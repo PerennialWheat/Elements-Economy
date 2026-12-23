@@ -113,6 +113,7 @@ public final class PricingMenu extends Menu {
             }
             row.enabled = !row.enabled;
             Shops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, p.getUUID());
             refresh();
         }));
 
@@ -122,6 +123,7 @@ public final class PricingMenu extends Menu {
             set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("shop_menu.remove_row")), (p, c) -> {
                 shop.rows.remove(row.key);
                 Shops.save(shop);
+                ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
                 back.open(p);
             }));
         }
@@ -131,6 +133,7 @@ public final class PricingMenu extends Menu {
         TextInput.ask(p, title, "", (who, text) -> {
             apply.accept(who, text.trim());
             Shops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, who.getUUID());
             open(who);
         }, this::open);
     }
