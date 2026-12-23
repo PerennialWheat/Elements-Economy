@@ -64,7 +64,7 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
             }
         }
         if (showSell) info.add(Msg.menu("menu.wanted", "count", r.unlimitedWanted() ? Msg.raw("menu.unlimited")
-                : Component.literal(String.valueOf(Math.max(0, r.wanted)))));
+                : String.valueOf(Math.max(0, r.wanted))));
         if ((!r.buyRankPrices.isEmpty() || !r.sellRankPrices.isEmpty()) && Features.on(Features.SS_RANK_PRICES)) {
             info.add(Msg.menu("servershop.menu_rank_prices", "count", r.buyRankPrices.size() + r.sellRankPrices.size()));
         }
