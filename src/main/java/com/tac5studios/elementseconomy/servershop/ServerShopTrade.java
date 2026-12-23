@@ -1,9 +1,11 @@
 package com.tac5studios.elementseconomy.servershop;
 
+import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.integration.NexusHook;
 import com.tac5studios.elementseconomy.messages.Msg;
+import com.tac5studios.elementseconomy.shop.ShopSaleMath;
 import com.tac5studios.elementseconomy.shop.ShopStock;
 import com.tac5studios.elementseconomy.shop.ShopTrade;
 import com.tac5studios.elementseconomy.shop.ShopType;
@@ -12,21 +14,36 @@ import com.tac5studios.elementsvault.Currency;
 import com.tac5studios.elementsvault.Money;
 import com.tac5studios.elementsvault.Result;
 import com.tac5studios.elementsvault.event.ShopPurchaseEvent;
+import com.tac5studios.elementsvault.event.ShopSaleEvent;
+import com.tac5studios.elementsvault.shop.ShopPosition;
+import com.tac5studios.elementsvault.shop.ShopSale;
+import com.tac5studios.elementsvault.shop.ShopSaleHandler;
+import com.tac5studios.elementsvault.shop.ShopSaleReceipt;
+import com.tac5studios.elementsvault.shop.ShopSaleSettlement;
+import com.tac5studios.elementsvault.shop.ShopSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.items.IItemHandler;
 
 import java.math.BigInteger;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Trading with server shops. Buy shops take the player's money (it leaves the economy);
- * sell shops pay the player (new money). Stock limits and rank prices apply when switched on.
+ * Trading with server shops. Buy shops take the player's money; sell shops pay the player.
+ * Stock limits and rank prices apply when switched on. A registered sale handler can route the
+ * money through another economy; otherwise buy shops withdraw and sell shops deposit.
  */
 public final class ServerShopTrade {
 
@@ -60,6 +77,77 @@ public final class ServerShopTrade {
         return Features.on(Features.SERVER_SHOPS, Features.SS_STOCK_LIMITS) && r.limited() ? Math.max(0, r.stock) : Integer.MAX_VALUE;
     }
 
+    private static List<ShopPosition> positions(ServerShop s) {
+        List<ShopPosition> out = new ArrayList<>();
+        for (ServerShop.Link link : s.links) {
+            if (!ServerShop.Link.BLOCK.equals(link.kind())) continue;
+            String[] parts = link.target().split("\\|", 3);
+            if (parts.length != 3) continue;
+            ResourceLocation dim = ResourceLocation.tryParse(parts[1]);
+            if (dim == null) continue;
+            try {
+                out.add(new ShopPosition(ResourceKey.create(Registries.DIMENSION, dim), BlockPos.of(Long.parseLong(parts[2]))));
+            } catch (NumberFormatException ignored) {
+                // skip a broken link
+            }
+        }
+        return out;
+    }
+
+    private static void sendSettlementFailure(ServerPlayer p, ShopSaleSettlement settlement) {
+        Component message = settlement.message();
+        if (message != null && !message.getString().isEmpty()) p.sendSystemMessage(message);
+    }
+
+    private static boolean firePre(ServerPlayer p, ShopSale sale) {
+        if (!Features.on(Features.API, Features.API_EVENTS)) return true;
+        ShopSaleEvent.Pre pre = NeoForge.EVENT_BUS.post(new ShopSaleEvent.Pre(sale));
+        if (!pre.isCanceled()) return true;
+        Component message = pre.message();
+        if (message != null && !message.getString().isEmpty()) p.sendSystemMessage(message);
+        return false;
+    }
+
+    private static void firePost(ShopSaleHandler handler, ShopSale sale, ShopSaleReceipt receipt) {
+        if (handler != null) {
+            try {
+                handler.afterSale(sale, receipt);
+            } catch (RuntimeException ex) {
+                ElementsEconomy.LOGGER.warn("[Economy] Shop sale handler {} afterSale failed: {}", handler.id(), ex.toString());
+            }
+        }
+        if (Features.on(Features.API, Features.API_EVENTS)) {
+            NeoForge.EVENT_BUS.post(new ShopSaleEvent.Post(sale, receipt));
+        }
+    }
+
+    private static ShopSaleReceipt receipt(ShopSale sale, Currency currency, ShopSaleSettlement settlement,
+                                           int postStock, ShopSaleHandler handler) {
+        Money tax = settlement != null && settlement.tax() != null ? settlement.tax() : currency.zero();
+        String reference = settlement == null ? null : settlement.reference();
+        String handlerId = handler == null ? null : handler.id().toString();
+        return new ShopSaleReceipt(sale, sale.total(), tax, reference, postStock, Instant.now(), handlerId);
+    }
+
+    private static ShopSaleSettlement settle(ShopSaleHandler handler, ShopSale sale) {
+        try {
+            ShopSaleSettlement settlement = handler.settle(sale);
+            return settlement == null ? ShopSaleSettlement.fail(Component.literal("Payment failed")) : settlement;
+        } catch (RuntimeException ex) {
+            ElementsEconomy.LOGGER.warn("[Economy] Shop sale handler {} settle failed: {}", handler.id(), ex.toString());
+            return ShopSaleSettlement.fail(Component.literal("Payment failed"));
+        }
+    }
+
+    private static Money maxSpend(ShopSaleHandler handler, ShopSale provisional) {
+        try {
+            return handler.maxSpend(provisional);
+        } catch (RuntimeException ex) {
+            ElementsEconomy.LOGGER.warn("[Economy] Shop sale handler {} maxSpend failed: {}", handler.id(), ex.toString());
+            return provisional.total().currency().zero();
+        }
+    }
+
     public static boolean trade(ServerPlayer p, ServerShop s, ServerRow r, int bundles) {
         Economy e = Economy.get();
         Optional<Currency> cur = currency(r);
@@ -72,65 +160,164 @@ public final class ServerShopTrade {
             return false;
         }
         String itemName = r.item.getHoverName().getString();
-        int items = bundles * r.per;
-        if (left(r) < items) {
-            Msg.send(p, "servershop.stock_limit", "item", itemName);
-            return false;
-        }
-        Money total = cur.get().of(price(r, p.getUUID()).multiply(BigInteger.valueOf(bundles)));
+        int requested = bundles * r.per;
+        boolean partial = Features.on(Features.PARTIAL_FILL);
+        BigInteger pricePerBundle = price(r, p.getUUID());
         IItemHandler inv = ShopTrade.inventory(p);
         Cause cause = Cause.shop("server:" + s.id, p.getUUID());
+        int stockLeft = left(r);
 
         if (s.type == ShopType.BUY) {
             Money have = e.spendable(p.getUUID(), cur.get());
-            if (have.compareTo(total) < 0) {
-                Msg.send(p, "shop.not_enough", "amount", e.format(total), "balance", e.format(have));
+            int affordable = ShopSaleMath.affordableItems(have.amount(), pricePerBundle, r.per, requested);
+            int room = ShopStock.room(inv, r.item, requested);
+            int fill = partial ? Math.min(requested, Math.min(stockLeft, Math.min(affordable, room))) : requested;
+            if (stockLeft < fill) {
+                Msg.send(p, "servershop.stock_limit", "item", itemName);
                 return false;
             }
-            if (ShopStock.room(inv, r.item, items) < items) {
+            if (affordable < fill) {
+                Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(ShopSaleMath.cost(pricePerBundle, r.per, requested))), "balance", e.format(have));
+                return false;
+            }
+            if (room < fill) {
                 Msg.send(p, "shop.no_room");
                 return false;
             }
-            Result paid = e.pay(p.getUUID(), total, cause);
-            if (!paid.success()) {
-                Msg.send(p, "shop.not_enough", "amount", e.format(total), "balance", e.format(have));
+            if (fill <= 0) {
+                if (stockLeft <= 0) Msg.send(p, "servershop.stock_limit", "item", itemName);
+                else if (affordable <= 0) Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(pricePerBundle)), "balance", e.format(have));
+                else if (room <= 0) Msg.send(p, "shop.no_room");
+                else Msg.send(p, "general.currency_unavailable");
                 return false;
             }
-            int left = items;
+            BigInteger costAmount = ShopSaleMath.cost(pricePerBundle, r.per, fill);
+            if (pricePerBundle.signum() > 0 && costAmount.signum() == 0) {
+                Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(pricePerBundle)), "balance", e.format(have));
+                return false;
+            }
+            Money total = cur.get().of(costAmount);
+            ShopSale sale = new ShopSale(UUID.randomUUID(), ShopSource.SERVER, s.id, s.name, null, ShopTrade.saleType(ShopType.BUY),
+                    positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(pricePerBundle), total, p.getUUID(), true, cause);
+            if (!firePre(p, sale)) return false;
+            ShopSaleHandler handler = e.saleHandlerFor(sale);
+            ShopSaleSettlement settlement = null;
+            if (handler != null) {
+                settlement = settle(handler, sale);
+                if (!settlement.success()) {
+                    sendSettlementFailure(p, settlement);
+                    return false;
+                }
+            } else {
+                Result paid = e.pay(p.getUUID(), total, cause);
+                if (!paid.success()) {
+                    Msg.send(p, "shop.not_enough", "amount", e.format(total), "balance", e.format(have));
+                    return false;
+                }
+            }
+            int left = fill;
             while (left > 0) {
                 int n = Math.min(left, r.item.getMaxStackSize());
                 ItemStack st = r.item.copyWithCount(n);
                 if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
                 left -= n;
             }
-            Msg.send(p, "shop.bought", "count", items, "item", itemName, "amount", e.format(total));
+            p.containerMenu.broadcastChanges();
+            if (stockLeft != Integer.MAX_VALUE) {
+                r.stock -= fill;
+                ServerShops.save(s);
+            }
+            int postStock = stockLeft == Integer.MAX_VALUE ? 0 : r.stock;
+            Msg.send(p, "shop.bought", "count", fill, "item", itemName, "amount", e.format(total));
+            if (Features.on(Features.API, Features.API_EVENTS)) {
+                NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, true));
+            }
+            firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
+            return true;
+        }
+
+        // SELL server shop: the server buys from the player.
+        BigInteger requestedCost = ShopSaleMath.cost(pricePerBundle, r.per, requested);
+        ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.SERVER, s.id, s.name, null, ShopTrade.saleType(ShopType.SELL),
+                positions(s), r.key, r.item, r.per, requested, requested, cur.get().of(pricePerBundle),
+                cur.get().of(requestedCost), p.getUUID(), false, cause);
+        ShopSaleHandler handler = e.saleHandlerFor(provisional);
+        int spendableItems = requested;
+        if (handler != null) {
+            Money max = maxSpend(handler, provisional);
+            if (max != null) {
+                spendableItems = max.currency().id().equals(cur.get().id())
+                        ? ShopSaleMath.affordableItems(max.amount(), pricePerBundle, r.per, requested) : 0;
+            }
+        }
+        int carry = ShopStock.count(inv, r.item);
+        int fill = partial ? Math.min(requested, Math.min(stockLeft, Math.min(carry, spendableItems))) : requested;
+        if (stockLeft < fill) {
+            Msg.send(p, "servershop.stock_limit", "item", itemName);
+            return false;
+        }
+        if (spendableItems < fill) {
+            Msg.send(p, "shop.not_buying");
+            return false;
+        }
+        if (carry < fill) {
+            Msg.send(p, "general.bad_amount", "input", fill);
+            return false;
+        }
+        if (fill <= 0) {
+            if (stockLeft <= 0) Msg.send(p, "servershop.stock_limit", "item", itemName);
+            else if (spendableItems <= 0) Msg.send(p, "shop.not_buying");
+            else if (carry <= 0) Msg.send(p, "general.bad_amount", "input", requested);
+            else Msg.send(p, "general.currency_unavailable");
+            return false;
+        }
+        BigInteger costAmount = ShopSaleMath.cost(pricePerBundle, r.per, fill);
+        if (pricePerBundle.signum() > 0 && costAmount.signum() == 0) {
+            Msg.send(p, "shop.not_buying");
+            return false;
+        }
+        Money total = cur.get().of(costAmount);
+        if (!e.canDeposit(p.getUUID(), total).success()) {
+            Msg.send(p, "general.currency_unavailable");
+            return false;
+        }
+        ShopSale sale = new ShopSale(provisional.tradeId(), ShopSource.SERVER, s.id, s.name, null, ShopTrade.saleType(ShopType.SELL),
+                positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(pricePerBundle), total, p.getUUID(), false, cause);
+        if (!firePre(p, sale)) return false;
+        List<ItemStack> taken = ShopStock.extract(inv, r.item, fill);
+        int got = taken.stream().mapToInt(ItemStack::getCount).sum();
+        if (got < fill) {
+            for (ItemStack st : taken) if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
+            Msg.send(p, "general.bad_amount", "input", fill);
+            return false;
+        }
+        ShopSaleSettlement settlement = null;
+        if (handler != null) {
+            settlement = settle(handler, sale);
+            if (!settlement.success()) {
+                for (ItemStack st : taken) if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
+                sendSettlementFailure(p, settlement);
+                return false;
+            }
         } else {
-            if (ShopStock.count(inv, r.item) < items) {
-                Msg.send(p, "general.bad_amount", "input", items);
-                return false;
-            }
-            if (!e.canDeposit(p.getUUID(), total).success()) {
-                Msg.send(p, "general.currency_unavailable");
-                return false;
-            }
-            List<ItemStack> taken = ShopStock.extract(inv, r.item, items);
             Result paid = e.deposit(p.getUUID(), total, cause);
             if (!paid.success()) {
                 for (ItemStack st : taken) if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
                 Msg.send(p, "general.currency_unavailable");
                 return false;
             }
-            Msg.send(p, "shop.sold", "count", items, "item", itemName, "amount", e.format(total));
         }
         p.containerMenu.broadcastChanges();
-
-        if (left(r) != Integer.MAX_VALUE) {
-            r.stock -= items;
+        if (stockLeft != Integer.MAX_VALUE) {
+            r.stock -= fill;
             ServerShops.save(s);
         }
+        int postStock = stockLeft == Integer.MAX_VALUE ? 0 : r.stock;
+        Msg.send(p, "shop.sold", "count", fill, "item", itemName, "amount", e.format(total));
         if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, items, total, s.type == ShopType.BUY));
+            NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, false));
         }
+        firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
         return true;
     }
 }
