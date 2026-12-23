@@ -141,6 +141,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
             }
             r.enabled = !r.enabled;
             Shops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, r.key, p.getUUID());
             refresh();
         }));
     }
@@ -155,6 +156,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
                 List.of(Msg.menu("shop_menu.open_hint"), Msg.menu("menu.click_change"))), (p, c) -> {
             shop.open = !shop.open;
             Shops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OPEN_CHANGED, null, p.getUUID());
             refresh();
         }));
 
@@ -266,6 +268,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         }, this::open);
     }
 
+    /** Sell shops: the item in the owner's hand becomes a new row. */
     /** Sell shops: shift-click an item in your inventory to add it to what the shop buys. */
     @Override
     protected boolean onInventoryShiftClick(ServerPlayer p, ItemStack stack) {
@@ -290,6 +293,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
             r.item = hand.copyWithCount(1);
             shop.rows.put(key, r);
             Shops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_ADDED, key, null);
         }
         refresh();
     }

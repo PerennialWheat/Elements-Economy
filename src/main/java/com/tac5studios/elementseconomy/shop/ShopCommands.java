@@ -8,6 +8,7 @@ import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.config.ShopConfig;
 import com.tac5studios.elementseconomy.core.Economy;
+import com.tac5studios.elementseconomy.core.ShopSettingsImpl;
 import com.tac5studios.elementseconomy.messages.Msg;
 import com.tac5studios.elementseconomy.perms.Perm;
 import com.tac5studios.elementsvault.Cause;
@@ -96,7 +97,39 @@ public final class ShopCommands {
                     .then(Commands.literal("remove").executes(ShopCommands::vaultRemove)));
             any = true;
         }
+        shop.then(Commands.literal("toggle")
+                .then(Commands.literal("visibility")
+                        .then(Commands.argument("visible", com.mojang.brigadier.arguments.BoolArgumentType.bool())
+                                .executes(c -> toggleShop(c, "visibility", com.mojang.brigadier.arguments.BoolArgumentType.getBool(c, "visible")))))
+                .then(Commands.literal("hologram")
+                        .then(Commands.argument("visible", com.mojang.brigadier.arguments.BoolArgumentType.bool())
+                                .executes(c -> toggleShop(c, "hologram", com.mojang.brigadier.arguments.BoolArgumentType.getBool(c, "visible")))))
+                .then(Commands.literal("preview")
+                        .then(Commands.argument("visible", com.mojang.brigadier.arguments.BoolArgumentType.bool())
+                                .executes(c -> toggleShop(c, "preview", com.mojang.brigadier.arguments.BoolArgumentType.getBool(c, "visible"))))));
+        any = true;
         if (any) d.register(shop);
+    }
+
+    private static int toggleShop(CommandContext<CommandSourceStack> c, String what, boolean value) {
+        ServerPlayer p = player(c);
+        if (p == null) return 0;
+        ShopSettingsImpl settings = new ShopSettingsImpl();
+        if ("preview".equals(what)) {
+            settings.setPreviewEnabled(p.getUUID(), value);
+            p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Shop previews: " + (value ? "shown" : "hidden")));
+            return 1;
+        }
+        Shop s = myShop(p);
+        if (s == null) return 0;
+        if ("visibility".equals(what)) {
+            settings.setVisible(com.tac5studios.elementsvault.shop.ShopSource.PLAYER, s.id, value);
+            p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Shop visibility: " + (value ? "shown" : "hidden")));
+        } else {
+            settings.setHologram(com.tac5studios.elementsvault.shop.ShopSource.PLAYER, s.id, value);
+            p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Shop hologram: " + (value ? "shown" : "hidden")));
+        }
+        return 1;
     }
 
     // ---------- helpers ----------
@@ -192,6 +225,7 @@ public final class ShopCommands {
         s.created = System.currentTimeMillis();
         Shops.add(s);
         for (BlockPos bp : s.positions) level.invalidateCapabilities(bp);
+        ShopEvents.created(s, p.getUUID());
         Msg.send(p, type == ShopType.BUY ? "shop.created_buy" : "shop.created_sell");
         return 1;
     }
@@ -213,6 +247,7 @@ public final class ShopCommands {
         }
         s.name = name;
         Shops.save(s);
+        ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.RENAMED, null, p.getUUID());
         Msg.send(p, "shop.renamed", "name", name);
         return true;
     }
@@ -253,6 +288,7 @@ public final class ShopCommands {
             }
         }
         ServerLevel level = actor.server.getLevel(s.dimension);
+        ShopEvents.removed(s, actor.getUUID());
         Shops.remove(s);
         if (level != null) for (BlockPos bp : s.positions) level.invalidateCapabilities(bp);
         Msg.send(actor, "shop.removed");
@@ -315,6 +351,7 @@ public final class ShopCommands {
         }
         s.vault = v.pos();
         Shops.save(s);
+        ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.VAULT_CHANGED, null, p.getUUID());
         Msg.send(p, "stockvault.linked", "shop", s.name);
         return 1;
     }
@@ -339,6 +376,7 @@ public final class ShopCommands {
         if (s == null || s.vault == null) return 0;
         s.vault = null;
         Shops.save(s);
+        ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.VAULT_CHANGED, null, p.getUUID());
         Msg.send(p, "stockvault.unlinked", "shop", s.name);
         return 1;
     }

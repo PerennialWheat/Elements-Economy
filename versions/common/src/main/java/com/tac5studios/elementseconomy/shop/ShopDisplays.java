@@ -6,6 +6,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.config.ShopConfig;
+import com.tac5studios.elementseconomy.core.ShopSettingsImpl;
 import com.tac5studios.elementseconomy.messages.Msg;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -13,8 +14,10 @@ import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -37,7 +40,7 @@ import java.util.Map;
  * The little shop front above each player shop, made of vanilla display entities (no client mod):
  *  - a floating item (cycles through what the shop trades), and
  *  - a small sign: the shop's name, FOR SALE / WE BUY, and OPEN / CLOSED / SOLD OUT / NOT BUYING.
- * <p>
+ *
  * The entities are never kept between restarts or chunk reloads: any saved copy is dropped when it
  * loads, and fresh ones are made while the shop's chunk is loaded. So nothing is ever left behind.
  */
@@ -91,7 +94,7 @@ public final class ShopDisplays {
 
         for (Shop s : Shops.all()) {
             ServerLevel level = server.getLevel(s.dimension);
-            if (level == null || !level.isLoaded(s.pos()) || !(showItem || showSign)) {
+            if (level == null || !level.isLoaded(s.pos()) || !(showItem || showSign) || !s.hologram) {
                 Front f = FRONTS.remove(s.id);
                 if (f != null) discard(f);
                 continue;
@@ -102,6 +105,32 @@ public final class ShopDisplays {
             } catch (RuntimeException ex) {
                 ElementsEconomy.LOGGER.warn("[Economy] Shop display for {} failed: {}", s.id, ex.toString());
             }
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (ShopSettingsImpl.previewHidden(player.getUUID())) hideFor(player);
+        }
+    }
+
+    /** Hide all shop displays from one player (their preview preference is off). */
+    public static void hideFor(ServerPlayer player) {
+        List<Integer> ids = new ArrayList<>();
+        for (Front f : FRONTS.values()) {
+            if (f.item != null && !f.item.isRemoved()) ids.add(f.item.getId());
+            if (f.sign != null && !f.sign.isRemoved()) ids.add(f.sign.getId());
+        }
+        if (ids.isEmpty()) return;
+        int[] arr = new int[ids.size()];
+        for (int i = 0; i < arr.length; i++) arr[i] = ids.get(i);
+        player.connection.send(new ClientboundRemoveEntitiesPacket(arr));
+    }
+
+    /** Apply a player's preview switch now. Turning it on respawns the fronts so they see them. */
+    public static void applyPreference(ServerPlayer player, boolean visible) {
+        if (!visible) {
+            hideFor(player);
+        } else {
+            for (Front f : FRONTS.values()) discard(f);
+            FRONTS.clear();
         }
     }
 

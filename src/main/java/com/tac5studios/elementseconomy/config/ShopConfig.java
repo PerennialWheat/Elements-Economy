@@ -22,6 +22,7 @@ public final class ShopConfig {
     public static final ModConfigSpec.DoubleValue SIGN_SCALE;
     public static final ModConfigSpec.BooleanValue SIGN_NAME;
     public static final ModConfigSpec.BooleanValue SIGN_BACKGROUND;
+    public static final ModConfigSpec.BooleanValue PREVIEW_DEFAULT_VISIBLE;
 
     public static final ModConfigSpec.IntValue VAULT_RANGE;
     public static final ModConfigSpec.IntValue RESTOCK_BELOW;
@@ -50,6 +51,7 @@ public final class ShopConfig {
         SIGN_SCALE = b.comment("Size of the sign text. 1 = name tag size.").defineInRange("sign_scale", 0.5, 0.1, 2.0);
         SIGN_NAME = b.comment("Show the shop's name on the sign.").define("sign_shows_name", true);
         SIGN_BACKGROUND = b.comment("Dark background behind the sign text.").define("sign_background", true);
+        PREVIEW_DEFAULT_VISIBLE = b.comment("Whether players see floating shop displays until they turn them off.").define("preview_default_visible", true);
         b.pop();
 
         b.comment("Stock vaults (Create item vaults and other bulk storage).").push("stock_vaults");

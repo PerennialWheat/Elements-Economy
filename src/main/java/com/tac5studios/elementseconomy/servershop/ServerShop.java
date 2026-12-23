@@ -28,6 +28,10 @@ public final class ServerShop {
     public String name;          // shown in the menu title
     public final ShopType type;
     public boolean open = true;
+    /** Staff search switch: shown in shop searches when true. */
+    public boolean visible = true;
+    /** Staff floating display switch. */
+    public boolean hologram = true;
     public final Map<String, ServerRow> rows = new LinkedHashMap<>();
     public final List<Link> links = new ArrayList<>();
 
@@ -42,6 +46,8 @@ public final class ServerShop {
         o.addProperty("name", name);
         o.addProperty("type", type.name().toLowerCase());
         o.addProperty("open", open);
+        o.addProperty("visible", visible);
+        o.addProperty("hologram", hologram);
         JsonObject r = new JsonObject();
         rows.forEach((k, v) -> r.add(k, v.toJson()));
         o.add("rows", r);
@@ -60,6 +66,8 @@ public final class ServerShop {
         ServerShop s = new ServerShop(id, o.has("name") ? o.get("name").getAsString() : id,
                 ShopType.valueOf(o.get("type").getAsString().toUpperCase()));
         s.open = !o.has("open") || o.get("open").getAsBoolean();
+        s.visible = !o.has("visible") || o.get("visible").getAsBoolean();
+        s.hologram = !o.has("hologram") || o.get("hologram").getAsBoolean();
         if (o.has("rows")) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("rows").entrySet()) {
                 s.rows.put(e.getKey(), ServerRow.fromJson(e.getKey(), e.getValue().getAsJsonObject()));

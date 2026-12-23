@@ -40,6 +40,10 @@ public final class Shop {
     public boolean claimAccess;
     /** Owner's open/closed switch. Closed shops don't trade. */
     public boolean open = true;
+    /** Owner's search switch: shown in shop searches when true. */
+    public boolean visible = true;
+    /** Owner's floating display switch: shown above the shop when true. */
+    public boolean hologram = true;
     public long created;
 
     public Shop(String id, UUID owner, String ownerName, ShopType type, String name, ResourceKey<Level> dimension) {
@@ -84,6 +88,8 @@ public final class Shop {
         if (vault != null) o.addProperty("vault", vault.asLong());
         o.addProperty("claim_access", claimAccess);
         o.addProperty("open", open);
+        o.addProperty("visible", visible);
+        o.addProperty("hologram", hologram);
         o.addProperty("created", created);
         return o;
     }
@@ -114,6 +120,8 @@ public final class Shop {
         s.created = o.has("created") ? o.get("created").getAsLong() : 0;
         s.claimAccess = o.has("claim_access") && o.get("claim_access").getAsBoolean();
         s.open = !o.has("open") || o.get("open").getAsBoolean();
+        s.visible = !o.has("visible") || o.get("visible").getAsBoolean();
+        s.hologram = !o.has("hologram") || o.get("hologram").getAsBoolean();
         return s;
     }
 }

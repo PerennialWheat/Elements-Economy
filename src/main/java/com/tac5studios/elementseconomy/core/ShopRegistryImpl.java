@@ -39,7 +39,7 @@ import java.util.Optional;
  * api.read switch applies. Player shop stock is only read while the shop's chunk is loaded;
  * server shop stock comes from the saved rows.
  */
-final class ShopRegistryImpl implements ShopRegistry {
+public final class ShopRegistryImpl implements ShopRegistry {
 
     @Override
     public List<ShopInfo> playerShops() {
@@ -92,7 +92,7 @@ final class ShopRegistryImpl implements ShopRegistry {
 
     // ---------- player shops ----------
 
-    private static ShopInfo info(Shop s) {
+    public static ShopInfo info(Shop s) {
         List<ShopOffer> offers = new ArrayList<>();
         for (ShopRow r : s.rows.values()) offers.add(offer(r));
         List<ShopPosition> positions = new ArrayList<>();
@@ -100,7 +100,7 @@ final class ShopRegistryImpl implements ShopRegistry {
         ShopPosition vault = s.vault == null ? null : new ShopPosition(s.dimension, s.vault);
         Instant created = s.created > 0 ? Instant.ofEpochMilli(s.created) : null;
         return new ShopInfo(s.id, ShopSource.PLAYER, s.owner, s.ownerName, s.name, type(s.type), s.open,
-                positions, vault, offers, created);
+                positions, vault, offers, created, s.visible, s.hologram);
     }
 
     private static ShopOffer offer(ShopRow r) {
@@ -126,14 +126,15 @@ final class ShopRegistryImpl implements ShopRegistry {
                     available = Math.min(Math.max(0, r.wanted), room);
                 }
             }
-            offers.add(new OfferStock(r.key, inShop, inVault, available, room));
+            int capacity = r.item == null ? 0 : ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
+            offers.add(new OfferStock(r.key, inShop, inVault, available, room, capacity));
         }
         return new StockSnapshot(s.id, Instant.now(), offers);
     }
 
     // ---------- server shops ----------
 
-    private static ShopInfo info(ServerShop s) {
+    public static ShopInfo info(ServerShop s) {
         List<ShopOffer> offers = new ArrayList<>();
         for (ServerRow r : s.rows.values()) offers.add(offer(r));
         List<ShopPosition> positions = new ArrayList<>();
@@ -143,7 +144,7 @@ final class ShopRegistryImpl implements ShopRegistry {
             if (p != null) positions.add(p);
         }
         return new ShopInfo(s.id, ShopSource.SERVER, null, null, s.name, type(s.type), s.open,
-                positions, null, offers, null);
+                positions, null, offers, null, s.visible, s.hologram);
     }
 
     private static ShopOffer offer(ServerRow r) {
@@ -156,7 +157,7 @@ final class ShopRegistryImpl implements ShopRegistry {
         for (ServerRow r : s.rows.values()) {
             int left = ServerShopTrade.left(r);
             int room = s.type == com.tac5studios.elementseconomy.shop.ShopType.SELL ? left : 0;
-            offers.add(new OfferStock(r.key, left, 0, left, room));
+            offers.add(new OfferStock(r.key, left, 0, left, room, room));
         }
         return new StockSnapshot(s.id, Instant.now(), offers);
     }

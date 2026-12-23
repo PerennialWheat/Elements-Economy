@@ -3,6 +3,7 @@ package com.tac5studios.elementseconomy.servershop;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.messages.Msg;
+import com.tac5studios.elementseconomy.shop.ShopEvents;
 import com.tac5studios.elementseconomy.shop.ShopStock;
 import com.tac5studios.elementseconomy.shop.ShopType;
 import com.tac5studios.elementseconomy.ui.Button;
@@ -83,6 +84,7 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
             }
             r.enabled = !r.enabled;
             ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, r.key, p.getUUID());
             refresh();
         }));
     }
@@ -94,6 +96,7 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
                 Msg.menu(open ? "shop_menu.shop_open" : "shop_menu.shop_closed"), List.of(Msg.menu("menu.click_change"))), (p, c) -> {
             shop.open = !shop.open;
             ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OPEN_CHANGED, null, p.getUUID());
             refresh();
         }));
         navButton(1, Button.of(Icons.named(Items.HOPPER, Msg.menu("servershop.menu_add"),
@@ -105,6 +108,7 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
                     if (!t.isEmpty() && t.length() <= 32) {
                         shop.name = t;
                         ServerShops.save(shop);
+                        ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.RENAMED, null, who.getUUID());
                         setTitle(Component.literal(t).append(" ✎"));
                     }
                     open(who);
@@ -136,6 +140,7 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
             r.item = hand.copyWithCount(1);
             shop.rows.put(key, r);
             ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_ADDED, key, null);
         }
         refresh();
     }
