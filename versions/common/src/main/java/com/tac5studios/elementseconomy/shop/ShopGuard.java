@@ -80,8 +80,9 @@ public final class ShopGuard {
         }
 
         boolean owner = s.owner.equals(p.getUUID());
+        boolean manager = owner || Perm.has(p, Perm.SHOP_OTHERS);
         boolean sneaking = p.isSecondaryUseActive();
-        if (sneaking && (owner || Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) {
+        if (sneaking && (manager || Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) {
             if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN_CONTAINER)) {
                 e.setCanceled(true);
                 e.setCancellationResult(InteractionResult.FAIL);
@@ -89,7 +90,7 @@ public final class ShopGuard {
             return;                                                            // the container itself opens
         }
 
-        boolean manage = owner && Features.on(Features.PS_MANAGE) && Perm.has(p, Perm.SHOP_MANAGE);
+        boolean manage = manager && Features.on(Features.PS_MANAGE) && Perm.has(p, Perm.SHOP_MANAGE);
         if (!ShopPolicy.canAccess(p, s, manage ? com.tac5studios.elementsvault.event.ShopAccessEvent.Action.MANAGE
                 : com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN)) {
             e.setCanceled(true);
@@ -127,7 +128,7 @@ public final class ShopGuard {
                 e.setCanceled(true);
                 return;
             }
-            boolean owner = s.owner.equals(p.getUUID());
+            boolean owner = s.owner.equals(p.getUUID()) || Perm.has(p, Perm.SHOP_OTHERS);
             boolean staff = Perm.has(p, Perm.SHOP_BYPASS);
             if (!owner && !staff && Features.on(Features.PS_PROTECTION)) {
                 e.setCanceled(true);

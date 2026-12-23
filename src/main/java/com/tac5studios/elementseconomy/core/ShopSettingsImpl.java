@@ -80,6 +80,19 @@ public final class ShopSettingsImpl implements ShopSettings {
     }
 
     @Override
+    public boolean setOwner(ShopSource source, String shopId, UUID owner, String ownerName) {
+        if (source == ShopSource.SERVER || owner == null) return false;
+        Shop s = Shops.get(shopId);
+        if (s == null) return false;
+        s.owner = owner;
+        s.ownerName = ownerName == null || ownerName.isBlank() ? owner.toString() : ownerName;
+        Shops.save(s);
+        ShopDisplays.touch(s.id);
+        fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.OWNER_CHANGED);
+        return true;
+    }
+
+    @Override
     public void setPreviewEnabled(UUID player, boolean visible) {
         if (player == null || !Storage.running()) return;
         JsonObject o = new JsonObject();

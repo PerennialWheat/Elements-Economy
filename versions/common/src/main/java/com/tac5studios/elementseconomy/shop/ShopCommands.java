@@ -96,6 +96,9 @@ public final class ShopCommands {
             shop.then(Commands.literal("manage").requires(s -> Perm.has(s, Perm.SHOP_MANAGE)).executes(ShopCommands::manageCmd));
             any = true;
         }
+        shop.then(Commands.literal("owner").requires(s -> Perm.has(s, Perm.SHOP_OTHERS))
+                .then(Commands.argument("target", StringArgumentType.greedyString()).executes(ShopCommands::ownerCmd)));
+        any = true;
         if (Perm.enabled(Perm.STOCK_VAULT_LINK)) {
             shop.then(Commands.literal("vault").requires(s -> Perm.has(s, Perm.STOCK_VAULT_LINK))
                     .then(Commands.literal("link").executes(ShopCommands::vaultLink))
@@ -307,6 +310,33 @@ public final class ShopCommands {
         if (level != null) for (BlockPos bp : s.positions) level.invalidateCapabilities(bp);
         Msg.send(actor, "shop.removed");
         return true;
+    }
+
+    /** Staff: /shop owner <uuid> [display name...] transfers a player shop to any account UUID. */
+    private static int ownerCmd(CommandContext<CommandSourceStack> c) {
+        ServerPlayer p = player(c);
+        if (p == null) return 0;
+        Shop s = myShop(p);
+        if (s == null) return 0;
+        String text = StringArgumentType.getString(c, "target").trim();
+        int space = text.indexOf(' ');
+        String uuidText = space < 0 ? text : text.substring(0, space);
+        String name = space < 0 ? "" : text.substring(space + 1).trim();
+        UUID owner;
+        try {
+            owner = UUID.fromString(uuidText);
+        } catch (IllegalArgumentException ex) {
+            Msg.send(p, "general.bad_amount", "input", uuidText);
+            return 0;
+        }
+        ShopSettingsImpl settings = new ShopSettingsImpl();
+        if (!settings.setOwner(com.tac5studios.elementsvault.shop.ShopSource.PLAYER, s.id, owner,
+                name.isEmpty() ? owner.toString() : name)) {
+            Msg.send(p, "shop.not_owner");
+            return 0;
+        }
+        Msg.send(p, "shop.owner_set", "owner", s.ownerName);
+        return 1;
     }
 
     private static int manageCmd(CommandContext<CommandSourceStack> c) {

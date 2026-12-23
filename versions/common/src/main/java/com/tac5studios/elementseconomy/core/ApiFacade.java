@@ -49,6 +49,11 @@ final class ApiFacade implements EconomyService {
                 public void setPreviewEnabled(UUID player, boolean visible) {
                     if (write()) settings.setPreviewEnabled(player, visible);
                 }
+
+                @Override
+                public boolean setOwner(com.tac5studios.elementsvault.shop.ShopSource source, String shopId, UUID owner, String ownerName) {
+                    return write() && settings.setOwner(source, shopId, owner, ownerName);
+                }
             };
 
     ApiFacade(Economy eco) {
