@@ -58,6 +58,11 @@ public final class ServerShopLinks {
             e.setCanceled(true);
             return;
         }
+        if (!com.tac5studios.elementseconomy.shop.ShopPolicy.canAccess(p, s,
+                com.tac5studios.elementsvault.event.ShopAccessEvent.Action.BREAK)) {
+            e.setCanceled(true);
+            return;
+        }
         ServerShops.unlink(s, key);
         Msg.send(p, "servershop.unlinked", "name", s.name);
     }
@@ -72,6 +77,8 @@ public final class ServerShopLinks {
 
     private static void click(ServerPlayer p, ServerShop s) {
         if (p.isSecondaryUseActive() && Perm.has(p, Perm.SERVER_SHOP_EDIT)) {
+            if (!com.tac5studios.elementseconomy.shop.ShopPolicy.canAccess(p, s,
+                    com.tac5studios.elementsvault.event.ShopAccessEvent.Action.MANAGE)) return;
             new ServerEditMenu(s).open(p);
             return;
         }
@@ -84,6 +91,8 @@ public final class ServerShopLinks {
             Msg.send(p, "general.no_permission");
             return;
         }
+        if (!com.tac5studios.elementseconomy.shop.ShopPolicy.canAccess(p, s,
+                com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN)) return;
         if (!s.open) {
             Msg.send(p, "shop.closed", "shop", s.name);
             return;

@@ -34,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -195,6 +196,10 @@ public final class ShopCommands {
             Msg.send(p, "shop.already_shop");
             return 0;
         }
+        List<BlockPos> positions = new ArrayList<>();
+        positions.add(pos);
+        if (other != null) positions.add(other);
+        if (!ShopPolicy.canCreate(p, type, level.dimension(), positions)) return 0;
         if (!ShopRules.claimOk(p, pos)) {
             Msg.send(p, "shop.not_your_claim");
             return 0;

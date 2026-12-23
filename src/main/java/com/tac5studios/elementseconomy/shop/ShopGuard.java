@@ -53,6 +53,7 @@ public final class ShopGuard {
         Shop s = Shops.at(p.level(), pos);
         if (s == null || !s.claimAccess || s.owner.equals(p.getUUID())) return false;
         if (p.isSecondaryUseActive() && (Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) return false;
+        if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN)) return false;
         if (hand == InteractionHand.MAIN_HAND) openFor(p, s);
         return true;
     }
@@ -80,14 +81,25 @@ public final class ShopGuard {
         boolean owner = s.owner.equals(p.getUUID());
         boolean sneaking = p.isSecondaryUseActive();
         if (sneaking && (owner || Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) {
+            if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN_CONTAINER)) {
+                e.setCanceled(true);
+                e.setCancellationResult(InteractionResult.FAIL);
+            }
             return;                                                            // the container itself opens
         }
 
+        boolean manage = owner && Features.on(Features.PS_MANAGE) && Perm.has(p, Perm.SHOP_MANAGE);
+        if (!ShopPolicy.canAccess(p, s, manage ? com.tac5studios.elementsvault.event.ShopAccessEvent.Action.MANAGE
+                : com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN)) {
+            e.setCanceled(true);
+            e.setCancellationResult(InteractionResult.FAIL);
+            return;
+        }
         e.setCanceled(true);
         e.setCancellationResult(InteractionResult.SUCCESS);
         if (e.getHand() != InteractionHand.MAIN_HAND) return;                  // open once, not per hand
 
-        if (owner && Features.on(Features.PS_MANAGE) && Perm.has(p, Perm.SHOP_MANAGE)) {
+        if (manage) {
             new OwnerMenu(s).open(p);
         } else {
             openFor(p, s);
@@ -110,6 +122,10 @@ public final class ShopGuard {
 
         Shop s = Shops.at(level, pos);
         if (s != null) {
+            if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.BREAK)) {
+                e.setCanceled(true);
+                return;
+            }
             boolean owner = s.owner.equals(p.getUUID());
             boolean staff = Perm.has(p, Perm.SHOP_BYPASS);
             if (!owner && !staff && Features.on(Features.PS_PROTECTION)) {
