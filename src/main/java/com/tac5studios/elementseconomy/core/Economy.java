@@ -351,7 +351,9 @@ public final class Economy implements EconomyService {
     public Result canWithdraw(UUID player, Money money) {
         Result bad = check(player, money);
         if (bad != null) return bad;
-        if (!has(player, money)) return Result.fail(Result.Reason.INSUFFICIENT_FUNDS, money, Component.literal("Not enough money"));
+        if (!backend(money.currency()).canWithdraw(player, money.amount())) {
+            return Result.fail(Result.Reason.INSUFFICIENT_FUNDS, money, Component.literal("Not enough money"));
+        }
         return Result.allowed(money);
     }
 
@@ -572,6 +574,12 @@ public final class Economy implements EconomyService {
 
     // ---------- named accounts (team banks) ----------
 
+    /** True when the backend keeps named accounts itself. */
+    private boolean backendAccounts(Currency currency) {
+        CurrencyBackend b = backend(currency);
+        return b != null && b.supportsAccounts();
+    }
+
     @Override
     public boolean supportsAccounts(Currency currency) {
         return Features.on(Features.API, Features.API_NAMED_ACCOUNTS) && backend(currency) != null;
@@ -583,7 +591,10 @@ public final class Economy implements EconomyService {
 
     @Override
     public boolean hasAccount(Account account) {
-        return account.isDefault() || (supportsAccounts(account.currency()) && NamedAccounts.exists(account));
+        if (account.isDefault()) return true;
+        if (!supportsAccounts(account.currency())) return false;
+        if (backendAccounts(account.currency())) return backend(account.currency()).hasAccount(account);
+        return NamedAccounts.exists(account);
     }
 
     @Override
@@ -591,6 +602,11 @@ public final class Economy implements EconomyService {
         Money zero = account.currency().zero();
         if (account.isDefault()) return Result.ok(zero, null, null);
         if (!supportsAccounts(account.currency())) return Result.fail(Result.Reason.NOT_SUPPORTED, zero);
+        if (backendAccounts(account.currency())) {
+            Result r = backend(account.currency()).createAccount(account, cause);
+            if (r.success()) accountLog("OPEN", account, zero, cause);
+            return r;
+        }
         if (badName(account)) return Result.fail(Result.Reason.NOT_SUPPORTED, zero, Component.literal("Bad account name"));
         if (NamedAccounts.exists(account)) return Result.fail(Result.Reason.NOT_SUPPORTED, zero, Component.literal("Account already exists"));
         NamedAccounts.create(account);
@@ -602,6 +618,11 @@ public final class Economy implements EconomyService {
     public Result deleteAccount(Account account, Cause cause) {
         Money zero = account.currency().zero();
         if (account.isDefault() || !supportsAccounts(account.currency())) return Result.fail(Result.Reason.NOT_SUPPORTED, zero);
+        if (backendAccounts(account.currency())) {
+            Result r = backend(account.currency()).deleteAccount(account, cause);
+            if (r.success()) accountLog("CLOSE", account, zero, cause);
+            return r;
+        }
         if (!NamedAccounts.exists(account)) return Result.fail(Result.Reason.ACCOUNT_MISSING, zero);
         if (NamedAccounts.amount(account).signum() != 0) {
             return Result.fail(Result.Reason.LIMIT, balance(account), Component.literal("Account isn't empty"));
@@ -615,7 +636,10 @@ public final class Economy implements EconomyService {
     public List<Account> accounts(UUID owner, Currency currency) {
         List<Account> out = new ArrayList<>();
         out.add(Account.of(owner, currency));
-        if (supportsAccounts(currency)) out.addAll(NamedAccounts.of(owner, currency));
+        if (supportsAccounts(currency)) {
+            if (backendAccounts(currency)) out.addAll(backend(currency).accounts(owner));
+            else out.addAll(NamedAccounts.of(owner, currency));
+        }
         return out;
     }
 
@@ -623,7 +647,44 @@ public final class Economy implements EconomyService {
     public Money balance(Account account) {
         if (account.isDefault()) return balance(account.owner(), account.currency());
         if (!supportsAccounts(account.currency())) return account.currency().zero();
+        if (backendAccounts(account.currency())) return account.currency().of(backend(account.currency()).balance(account));
         return account.currency().of(NamedAccounts.amount(account));
+    }
+
+    @Override
+    public Result canWithdraw(Account account, Money money) {
+        if (account.isDefault()) return canWithdraw(account.owner(), money);
+        if (money.isNegative()) return Result.fail(Result.Reason.INVALID_AMOUNT, money);
+        if (!money.currency().id().equals(account.currency().id())) {
+            return Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Wrong currency for this account"));
+        }
+        if (!supportsAccounts(account.currency())) return Result.fail(Result.Reason.NOT_SUPPORTED, money);
+        if (backendAccounts(account.currency())) {
+            CurrencyBackend b = backend(account.currency());
+            if (!b.hasAccount(account)) return Result.fail(Result.Reason.ACCOUNT_MISSING, money);
+            return b.canWithdraw(account, money.amount()) ? Result.allowed(money)
+                    : Result.fail(Result.Reason.INSUFFICIENT_FUNDS, money, Component.literal("Not enough money"));
+        }
+        if (!NamedAccounts.exists(account)) return Result.fail(Result.Reason.ACCOUNT_MISSING, money);
+        return NamedAccounts.amount(account).compareTo(money.amount()) >= 0 ? Result.allowed(money)
+                : Result.fail(Result.Reason.INSUFFICIENT_FUNDS, money, Component.literal("Not enough money"));
+    }
+
+    @Override
+    public Result canDeposit(Account account, Money money) {
+        if (account.isDefault()) return canDeposit(account.owner(), money);
+        if (money.isNegative()) return Result.fail(Result.Reason.INVALID_AMOUNT, money);
+        if (!money.currency().id().equals(account.currency().id())) {
+            return Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Wrong currency for this account"));
+        }
+        if (!supportsAccounts(account.currency())) return Result.fail(Result.Reason.NOT_SUPPORTED, money);
+        if (backendAccounts(account.currency())) {
+            CurrencyBackend b = backend(account.currency());
+            if (!b.hasAccount(account)) return Result.fail(Result.Reason.ACCOUNT_MISSING, money);
+            return b.canDeposit(account, money.amount()) ? Result.allowed(money)
+                    : Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Can't receive this right now"));
+        }
+        return NamedAccounts.exists(account) ? Result.allowed(money) : Result.fail(Result.Reason.ACCOUNT_MISSING, money);
     }
 
     /** Checks for a change on a named account. Null when it can go ahead. */
@@ -633,7 +694,7 @@ public final class Economy implements EconomyService {
             return Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Wrong currency for this account"));
         }
         if (!supportsAccounts(account.currency())) return Result.fail(Result.Reason.NOT_SUPPORTED, money);
-        if (!NamedAccounts.exists(account)) return Result.fail(Result.Reason.ACCOUNT_MISSING, money);
+        if (!hasAccount(account)) return Result.fail(Result.Reason.ACCOUNT_MISSING, money);
         return null;
     }
 
@@ -642,6 +703,11 @@ public final class Economy implements EconomyService {
         if (account.isDefault()) return withdraw(account.owner(), money, cause);
         Result bad = accountCheck(account, money);
         if (bad != null) return bad;
+        if (backendAccounts(account.currency())) {
+            Result r = backend(account.currency()).withdraw(account, money.amount(), cause);
+            if (r.success()) accountLog("WITHDRAW", account, money, cause);
+            return r;
+        }
         BigInteger now = NamedAccounts.amount(account);
         if (now.compareTo(money.amount()) < 0) {
             return Result.fail(Result.Reason.INSUFFICIENT_FUNDS, money, Component.literal("Not enough money"));
@@ -657,6 +723,11 @@ public final class Economy implements EconomyService {
         if (account.isDefault()) return deposit(account.owner(), money, cause);
         Result bad = accountCheck(account, money);
         if (bad != null) return bad;
+        if (backendAccounts(account.currency())) {
+            Result r = backend(account.currency()).deposit(account, money.amount(), cause);
+            if (r.success()) accountLog("DEPOSIT", account, money, cause);
+            return r;
+        }
         BigInteger now = NamedAccounts.amount(account);
         BigInteger after = now.add(money.amount());
         NamedAccounts.setAmount(account, after);
@@ -668,35 +739,11 @@ public final class Economy implements EconomyService {
     public Result transfer(Account from, Account to, Money money, Cause cause) {
         if (from.isDefault() && to.isDefault()) return transfer(from.owner(), to.owner(), money, cause);
         if (from.equals(to)) return Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Same account"));
-
-        if (from.isDefault()) { // player -> named account
-            Result bad = accountCheck(to, money);
-            if (bad != null) return bad;
-            Result out = withdraw(from.owner(), money, cause);
-            if (!out.success()) return out;
-            Result in = deposit(to, money, cause);
-            if (!in.success()) deposit(from.owner(), money, Cause.system("refund: " + in.reason()));
-            return in.success() ? out : in;
+        if (!from.currency().id().equals(to.currency().id())) {
+            return Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Different currencies"));
         }
-
-        Result bad = accountCheck(from, money);
-        if (bad != null) return bad;
-        if (NamedAccounts.amount(from).compareTo(money.amount()) < 0) {
-            return Result.fail(Result.Reason.INSUFFICIENT_FUNDS, money, Component.literal("Not enough money"));
-        }
-
-        if (to.isDefault()) { // named account -> player
-            Result room = canDeposit(to.owner(), money);
-            if (!room.success()) return room;
-            Result out = withdraw(from, money, cause);
-            if (!out.success()) return out;
-            Result in = deposit(to.owner(), money, cause);
-            if (!in.success()) deposit(from, money, Cause.system("refund: " + in.reason()));
-            return in.success() ? out : in;
-        }
-
-        Result badTo = accountCheck(to, money); // named -> named
-        if (badTo != null) return badTo;
+        Result room = canDeposit(to, money);
+        if (!room.success()) return room;
         Result out = withdraw(from, money, cause);
         if (!out.success()) return out;
         Result in = deposit(to, money, cause);

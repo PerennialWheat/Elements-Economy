@@ -146,6 +146,16 @@ final class ApiFacade implements EconomyService {
     }
 
     @Override
+    public Result canWithdraw(Account account, Money money) {
+        return write() ? eco.canWithdraw(account, money) : off(money);
+    }
+
+    @Override
+    public Result canDeposit(Account account, Money money) {
+        return write() ? eco.canDeposit(account, money) : off(money);
+    }
+
+    @Override
     public Result withdraw(Account account, Money money, Cause cause) {
         return write() ? eco.withdraw(account, money, cause) : off(money);
     }
