@@ -39,7 +39,7 @@ import java.util.Optional;
  * api.read switch applies. Player shop stock is only read while the shop's chunk is loaded;
  * server shop stock comes from the saved rows.
  */
-final class ShopRegistryImpl implements ShopRegistry {
+public final class ShopRegistryImpl implements ShopRegistry {
 
     @Override
     public List<ShopInfo> playerShops() {
@@ -92,7 +92,7 @@ final class ShopRegistryImpl implements ShopRegistry {
 
     // ---------- player shops ----------
 
-    private static ShopInfo info(Shop s) {
+    public static ShopInfo info(Shop s) {
         List<ShopOffer> offers = new ArrayList<>();
         for (ShopRow r : s.rows.values()) offers.add(offer(r));
         List<ShopPosition> positions = new ArrayList<>();
@@ -133,7 +133,7 @@ final class ShopRegistryImpl implements ShopRegistry {
 
     // ---------- server shops ----------
 
-    private static ShopInfo info(ServerShop s) {
+    public static ShopInfo info(ServerShop s) {
         List<ShopOffer> offers = new ArrayList<>();
         for (ServerRow r : s.rows.values()) offers.add(offer(r));
         List<ShopPosition> positions = new ArrayList<>();

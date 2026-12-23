@@ -33,6 +33,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,7 +45,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * All work on the block the player is looking at. Disabled parts are not registered.
  */
 @EventBusSubscriber(modid = ElementsEconomy.MOD_ID, value = Dist.DEDICATED_SERVER)
-@SuppressWarnings("resource") // the server belongs to Minecraft and is never closed here
 public final class ShopCommands {
 
     /** The vault each player last linked, for /shop vault add. */
@@ -163,6 +163,10 @@ public final class ShopCommands {
             Msg.send(p, "shop.already_shop");
             return 0;
         }
+        List<BlockPos> positions = new ArrayList<>();
+        positions.add(pos);
+        if (other != null) positions.add(other);
+        if (!ShopPolicy.canCreate(p, type, level.dimension(), positions)) return 0;
         if (!ShopRules.claimOk(p, pos)) {
             Msg.send(p, "shop.not_your_claim");
             return 0;
