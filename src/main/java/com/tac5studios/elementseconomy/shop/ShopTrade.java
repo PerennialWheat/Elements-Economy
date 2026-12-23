@@ -203,11 +203,12 @@ public final class ShopTrade {
             return false;
         }
         Money cost = cur.get().of(costAmount);
+        boolean freePrice = costAmount.signum() == 0;
         Cause cause = Cause.shop(s.id, p.getUUID());
         ShopSale sale = new ShopSale(UUID.randomUUID(), ShopSource.PLAYER, s.id, s.name, s.owner, saleType(ShopType.BUY),
                 positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(price), cost, p.getUUID(), true, cause);
         if (!firePre(p, sale)) return false;
-        ShopSaleHandler handler = e.saleHandlerFor(sale);
+        ShopSaleHandler handler = freePrice ? null : e.saleHandlerFor(sale);
 
         if (handler != null) {
             List<ItemStack> got = ShopStock.takeForSale(level, s, r, fill);
@@ -239,10 +240,12 @@ public final class ShopTrade {
             return true;
         }
 
-        Result paid = e.pay(p.getUUID(), cost, cause);
-        if (!paid.success()) {
-            Msg.send(p, "shop.not_enough", "amount", e.format(cost), "balance", e.format(have));
-            return false;
+        if (!freePrice) {
+            Result paid = e.pay(p.getUUID(), cost, cause);
+            if (!paid.success()) {
+                Msg.send(p, "shop.not_enough", "amount", e.format(cost), "balance", e.format(have));
+                return false;
+            }
         }
         List<ItemStack> got = ShopStock.takeForSale(level, s, r, fill);
         int count = got.stream().mapToInt(ItemStack::getCount).sum();
@@ -259,7 +262,7 @@ public final class ShopTrade {
         }
         p.containerMenu.broadcastChanges();
 
-        s.addTill(cur.get().id().toString(), cost.amount());
+        if (!freePrice) s.addTill(cur.get().id().toString(), cost.amount());
         Shops.save(s);
         if (r.dailyLimit > 0) ShopDaily.add(s, r, p.getUUID(), fill);
 
@@ -301,6 +304,7 @@ public final class ShopTrade {
             return false;
         }
         BigInteger price = r.sellPrice;
+        boolean freePrice = price.signum() == 0;
         String itemName = r.item.getHoverName().getString();
         int requested = bundles * r.per;
         boolean partial = Features.on(Features.PARTIAL_FILL);
@@ -310,7 +314,7 @@ public final class ShopTrade {
         ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.PLAYER, s.id, s.name, s.owner, saleType(ShopType.SELL),
                 positions(s), r.key, r.item, r.per, requested, requested, cur.get().of(price), cur.get().of(requestedCost),
                 p.getUUID(), false, cause);
-        ShopSaleHandler handler = e.saleHandlerFor(provisional);
+        ShopSaleHandler handler = freePrice ? null : e.saleHandlerFor(provisional);
         int spendableItems;
         if (handler != null) {
             Money max = maxSpend(handler, provisional);
@@ -344,7 +348,7 @@ public final class ShopTrade {
             return false;
         }
         Money offer = cur.get().of(costAmount);
-        if (!e.canDeposit(p.getUUID(), offer).success()) {
+        if (!freePrice && !e.canDeposit(p.getUUID(), offer).success()) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
@@ -391,18 +395,20 @@ public final class ShopTrade {
             ItemStack left = ShopStock.storeSold(level, s, st);
             if (!left.isEmpty() && !p.getInventory().add(left)) p.drop(left, false);
         }
-        Result paid = e.deposit(p.getUUID(), offer, cause);
-        if (!paid.success()) {
-            // Give the items back.
-            for (ItemStack st : ShopStock.takeBackSold(level, s, r, fill)) {
-                if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
+        if (!freePrice) {
+            Result paid = e.deposit(p.getUUID(), offer, cause);
+            if (!paid.success()) {
+                // Give the items back.
+                for (ItemStack st : ShopStock.takeBackSold(level, s, r, fill)) {
+                    if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
+                }
+                Msg.send(p, "general.currency_unavailable");
+                return false;
             }
-            Msg.send(p, "general.currency_unavailable");
-            return false;
         }
         p.containerMenu.broadcastChanges();
 
-        s.addTill(cur.get().id().toString(), offer.amount().negate());
+        if (!freePrice) s.addTill(cur.get().id().toString(), offer.amount().negate());
         r.wanted = Math.max(0, r.wanted - fill);
         Shops.save(s);
         if (s.vault != null && Features.on(Features.STOCK_VAULTS, Features.SV_RESTOCK_AFTER_SALE)) {

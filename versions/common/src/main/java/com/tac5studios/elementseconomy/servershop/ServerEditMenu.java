@@ -92,12 +92,16 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
     }
 
     private static ItemStack priceSlot(Economy e, Optional<Currency> cur, java.math.BigInteger price, String labelKey) {
-        if (e != null && cur.isPresent() && price != null && price.signum() > 0) {
-            List<ItemStack> icons = PriceIcons.slots(cur.get().of(price), 1);
-            if (!icons.isEmpty()) {
-                ItemStack icon = icons.get(0);
-                Icons.addLore(icon, List.of(Msg.menu(labelKey)));
-                return icon;
+        if (e != null && cur.isPresent() && price != null) {
+            if (price.signum() > 0) {
+                List<ItemStack> icons = PriceIcons.slots(cur.get().of(price), 1);
+                if (!icons.isEmpty()) {
+                    ItemStack icon = icons.get(0);
+                    Icons.addLore(icon, List.of(Msg.menu(labelKey)));
+                    return icon;
+                }
+            } else if (price.signum() == 0 && Features.on(Features.ALLOW_FREE_PRICES)) {
+                return Icons.named(cur.get().icon().getItem(), Msg.menu("menu.free"), List.of(Msg.menu(labelKey)));
             }
         }
         return Icons.named(Items.BARRIER, Msg.menu(labelKey), List.of(Msg.menu("menu.no_price")));

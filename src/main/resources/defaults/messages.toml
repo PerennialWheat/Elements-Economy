@@ -593,6 +593,8 @@ you_carry = "&7You carry: &f{count}"
 owner = "&7Shop: &f{shop} &8- &7{owner}"
 # Row with no price yet (owner only).
 no_price = "&cNo price set"
+# A price set to zero (free shops enabled).
+free = "&aFree"
 # Confirm screen title.
 confirm_title = "Are you sure?"
 # Confirm screen yes.

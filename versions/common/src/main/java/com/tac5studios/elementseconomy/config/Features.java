@@ -55,7 +55,7 @@ public final class Features {
             SS_VILLAGER, SS_BLOCK, SS_STOCK_LIMITS, SS_RANK_PRICES;
 
     // Trade behaviour
-    public static final BooleanValue PARTIAL_FILL, BLOCK_SELL_ABOVE_BUY;
+    public static final BooleanValue PARTIAL_FILL, BLOCK_SELL_ABOVE_BUY, ALLOW_FREE_PRICES;
 
     // Menus
     public static final BooleanValue UI_PAGES, UI_SEARCH, UI_SORT, UI_CATEGORIES, UI_CONFIRM, UI_SOUNDS,
@@ -216,6 +216,7 @@ public final class Features {
         b.comment("How shop trades behave.").push("trades");
         PARTIAL_FILL = sw(b, "partial_fill", false, "Scale a trade down to the amount that fits when stock, space, funds or the shop's spending limit cannot cover the whole trade.");
         BLOCK_SELL_ABOVE_BUY = sw(b, "block_sell_above_buy", true, "Reject an offer whose sell price is higher than its buy price, so players can't buy and instantly sell back for a profit.");
+        ALLOW_FREE_PRICES = sw(b, "allow_free_prices", false, "Allow a buy or sell price of zero, so a shop can give items away or take them for free. Trades at zero move no money and charge no tax.");
         b.pop();
 
         b.comment("Shop and auction house menus.").push("ui");

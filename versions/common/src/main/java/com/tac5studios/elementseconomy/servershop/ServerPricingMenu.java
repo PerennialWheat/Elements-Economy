@@ -136,8 +136,9 @@ public final class ServerPricingMenu extends Menu {
     private Button priceButton(Economy e, Optional<Currency> cur, Item item, String labelKey,
                                @Nullable BigInteger amount, String promptKey, boolean buySide) {
         String priceText = Msg.raw("menu.no_price");
-        if (e != null && cur.isPresent() && amount != null && amount.signum() > 0) {
-            priceText = e.format(cur.get().of(amount));
+        if (e != null && cur.isPresent() && amount != null) {
+            if (amount.signum() > 0) priceText = e.format(cur.get().of(amount));
+            else if (amount.signum() == 0 && Features.on(Features.ALLOW_FREE_PRICES)) priceText = Msg.raw("menu.free");
         }
         return Button.of(Icons.named(item, Msg.menu(labelKey),
                 List.of(com.tac5studios.elementseconomy.util.Text.color(priceText).withStyle(s -> s.withItalic(false)),
@@ -153,11 +154,15 @@ public final class ServerPricingMenu extends Menu {
             return;
         }
         Optional<Money> m = parse(text);
-        if (m.isEmpty() || m.get().amount().signum() <= 0) {
+        if (m.isEmpty()) {
             Msg.send(who, "general.bad_amount", "input", text);
             return;
         }
         BigInteger amount = m.get().amount();
+        if (amount.signum() < 0 || (amount.signum() == 0 && !Features.on(Features.ALLOW_FREE_PRICES))) {
+            Msg.send(who, "general.bad_amount", "input", text);
+            return;
+        }
         BigInteger nextBuy = buySide ? amount : row.buyPrice;
         BigInteger nextSell = buySide ? row.sellPrice : amount;
         if (Features.on(Features.BLOCK_SELL_ABOVE_BUY) && nextBuy != null && nextSell != null
@@ -201,7 +206,7 @@ public final class ServerPricingMenu extends Menu {
                         return;
                     }
                     BigInteger value = m.get().amount();
-                    if (value.signum() <= 0) {
+                    if (value.signum() < 0 || (value.signum() == 0 && !Features.on(Features.ALLOW_FREE_PRICES))) {
                         Msg.send(who, "general.bad_amount", "input", text);
                         return;
                     }
