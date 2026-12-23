@@ -63,12 +63,12 @@ public final class ShopRow {
 
     /** Customers can buy from this row. */
     public boolean buyListed() {
-        return enabled && buyPriced() && item != null;
+        return enabled && buyPriced() && item != null && !item.isEmpty();
     }
 
     /** Customers can sell to this row. */
     public boolean sellListed() {
-        return enabled && sellPriced() && item != null;
+        return enabled && sellPriced() && item != null && !item.isEmpty();
     }
 
     /** Visible to buyers/sellers on at least one side. */
