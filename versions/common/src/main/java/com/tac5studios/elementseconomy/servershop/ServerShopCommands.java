@@ -71,7 +71,9 @@ public final class ServerShopCommands {
                     .then(Commands.literal("buy").then(Commands.argument("name", StringArgumentType.greedyString())
                             .executes(c -> create(c, ShopType.BUY))))
                     .then(Commands.literal("sell").then(Commands.argument("name", StringArgumentType.greedyString())
-                            .executes(c -> create(c, ShopType.SELL)))));
+                            .executes(c -> create(c, ShopType.SELL))))
+                    .then(Commands.literal("both").then(Commands.argument("name", StringArgumentType.greedyString())
+                            .executes(c -> create(c, ShopType.BOTH)))));
             any = true;
         }
         if (Perm.enabled(Perm.SERVER_SHOP_EDIT)) {
@@ -176,7 +178,7 @@ public final class ServerShopCommands {
         Msg.send(c.getSource(), "servershop.list_header", "count", ServerShops.all().size());
         for (ServerShop s : ServerShops.all()) {
             Msg.send(c.getSource(), "servershop.list_line", "name", s.name, "id", s.id,
-                    "type", s.type == ShopType.BUY ? "buy" : "sell", "items", s.rows.size(), "links", s.links.size());
+                    "type", s.effectiveType().name().toLowerCase(), "items", s.rows.size(), "links", s.links.size());
         }
         return 1;
     }

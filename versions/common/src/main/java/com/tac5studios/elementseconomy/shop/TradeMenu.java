@@ -28,10 +28,14 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The customer screen of a player shop (LOCKED layout, UI.md).
- * Columns: 1 stock/wanted · 2 item · 3 filler · 4-5 price · 6 filler · 7 amount · 8 Buy/Sell · 9 filler.
+ * The customer screen of a player shop. Each row with both prices appears once per side,
+ * keeping the locked layout: 1 stock/wanted, 2 item, 3 filler, 4-5 price, 6 filler,
+ * 7 amount, 8 Buy/Sell, 9 filler.
  */
-public final class TradeMenu extends PagedMenu<ShopRow> {
+public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
+
+    /** One side of a row. */
+    public record Entry(ShopRow row, ShopType side) {}
 
     private static final int[] AMOUNTS = {1, 8, 16, 64};
 
@@ -45,8 +49,13 @@ public final class TradeMenu extends PagedMenu<ShopRow> {
         this.shop = shop;
     }
 
-    private boolean buy() {
-        return shop.type == ShopType.BUY;
+    private static BigInteger priceOf(Entry e) {
+        BigInteger p = e.side() == ShopType.BUY ? e.row().buyPrice : e.row().sellPrice;
+        return p == null ? BigInteger.ZERO : p;
+    }
+
+    private static String chosenKey(Entry e) {
+        return e.row().key + ":" + e.side().name();
     }
 
     @Override
@@ -68,29 +77,32 @@ public final class TradeMenu extends PagedMenu<ShopRow> {
     }
 
     @Override
-    protected List<ShopRow> entries() {
-        List<ShopRow> out = new ArrayList<>();
+    protected List<Entry> entries() {
+        List<Entry> out = new ArrayList<>();
         for (ShopRow r : shop.rows.values()) {
-            if (!r.listed()) continue;
             if (!search.isEmpty() && !r.item.getHoverName().getString().toLowerCase(Locale.ROOT).contains(search)) continue;
-            out.add(r);
+            if (r.buyListed()) out.add(new Entry(r, ShopType.BUY));
+            if (r.sellListed()) out.add(new Entry(r, ShopType.SELL));
         }
-        Comparator<ShopRow> byName = Comparator.comparing(r -> r.item.getHoverName().getString());
+        Comparator<Entry> byName = Comparator.comparing(e -> e.row().item.getHoverName().getString());
+        Comparator<Entry> byPrice = Comparator.comparing(TradeMenu::priceOf).thenComparing(byName)
+                .thenComparing(e -> e.side().ordinal());
         switch (sort) {
-            case 1 -> out.sort(Comparator.comparing((ShopRow r) -> r.price).thenComparing(byName));
-            case 2 -> out.sort(Comparator.comparing((ShopRow r) -> r.price).reversed().thenComparing(byName));
-            default -> out.sort(byName);
+            case 1 -> out.sort(byPrice);
+            case 2 -> out.sort(byPrice.reversed());
+            default -> out.sort(byName.thenComparing(e -> e.side().ordinal()));
         }
         return out;
     }
 
     // ---------- one row ----------
 
-    /** Most items this player can trade on this row right now. */
-    private int maxItems(ShopRow r) {
+    /** Most items this player can trade on this side right now. */
+    private int maxItems(Entry e) {
         ServerLevel level = ShopTrade.level(viewer, shop);
         if (level == null) return 0;
-        if (buy()) {
+        ShopRow r = e.row();
+        if (e.side() == ShopType.BUY) {
             int n = ShopStock.available(level, shop, r);
             if (r.dailyLimit > 0 && Features.on(Features.PS_DAILY_LIMITS)) {
                 n = Math.min(n, Math.max(0, r.dailyLimit - ShopDaily.used(shop, r, viewer.getUUID())));
@@ -105,38 +117,41 @@ public final class TradeMenu extends PagedMenu<ShopRow> {
     private int canBuyMore(ShopRow r) {
         ServerLevel level = ShopTrade.level(viewer, shop);
         Optional<Currency> cur = ShopTrade.currency(r);
-        if (level == null || cur.isEmpty() || r.price.signum() <= 0) return 0;
-        BigInteger affordable = shop.till(cur.get().id().toString()).divide(r.price).multiply(BigInteger.valueOf(r.per));
-        int n = Math.min(r.wanted, affordable.min(BigInteger.valueOf(Integer.MAX_VALUE)).intValue());
+        if (level == null || cur.isEmpty() || r.sellPrice == null || r.sellPrice.signum() <= 0) return 0;
+        BigInteger affordable = shop.till(cur.get().id().toString()).divide(r.sellPrice).multiply(BigInteger.valueOf(r.per));
+        int n = Math.min(Math.max(0, r.wanted), affordable.min(BigInteger.valueOf(Integer.MAX_VALUE)).intValue());
         return Math.min(n, ShopStock.roomForSold(level, shop, r, n));
     }
 
     /** Chosen bundles, capped by what's possible (0 = none possible). */
-    private int bundles(ShopRow r) {
-        int max = maxItems(r) / r.per;
+    private int bundles(Entry e) {
+        int max = maxItems(e) / e.row().per;
         if (max <= 0) return 0;
-        int i = chosen.getOrDefault(r.key, 0);
+        int i = chosen.getOrDefault(chosenKey(e), 0);
         return Math.min(AMOUNTS[Math.max(0, Math.min(i, AMOUNTS.length - 1))], max);
     }
 
     @Override
-    protected void drawEntry(ShopRow r, int row) {
-        Economy e = Economy.get();
+    protected void drawEntry(Entry e, int row) {
+        ShopRow r = e.row();
+        ShopType side = e.side();
+        BigInteger price = side == ShopType.BUY ? r.buyPrice : r.sellPrice;
+        Economy eco = Economy.get();
         Optional<Currency> cur = ShopTrade.currency(r);
-        if (e == null || cur.isEmpty()) return;
+        if (eco == null || cur.isEmpty() || price == null) return;
         boolean tips = Features.on(Features.UI_TOOLTIPS);
         String owner = shop.ownerName;
         ServerLevel level = ShopTrade.level(viewer, shop);
-        int bundles = bundles(r);
+        int bundles = bundles(e);
         int items = bundles * r.per;
-        Money each = cur.get().of(r.price);
+        Money each = cur.get().of(price);
         Money total = each.multiply(Math.max(bundles, 1));
-        Money balance = e.spendable(viewer.getUUID(), cur.get());
+        Money balance = eco.spendable(viewer.getUUID(), cur.get());
 
         // 1: stock / wanted
         List<Component> t1 = new ArrayList<>();
         ItemStack stock;
-        if (buy()) {
+        if (side == ShopType.BUY) {
             int avail = level == null ? 0 : ShopStock.available(level, shop, r);
             stock = Icons.named(Items.PAPER, Msg.menu("menu.stock", "count", avail >= 64 ? "64+" : String.valueOf(avail)));
             stock.setCount(Math.max(1, Math.min(64, avail)));
@@ -156,22 +171,22 @@ public final class TradeMenu extends PagedMenu<ShopRow> {
             List<Component> t2 = new ArrayList<>();
             t2.add(Msg.menu("menu.owner", "shop", shop.name, "owner", owner));
             if (r.per > 1) t2.add(Msg.menu("shop_menu.per", "count", r.per));
-            if (!buy()) t2.add(Msg.menu("menu.you_carry", "count", ShopStock.count(ShopTrade.inventory(viewer), r.item)));
+            if (side == ShopType.SELL) t2.add(Msg.menu("menu.you_carry", "count", ShopStock.count(ShopTrade.inventory(viewer), r.item)));
             Icons.addLore(item, t2);
         }
         set(row, 1, Button.display(item));
         set(row, 2, Button.display(Icons.filler()));
 
         // 4-5: price per bundle
-        List<ItemStack> price = PriceIcons.slots(each, 2);
+        List<ItemStack> priceIcons = PriceIcons.slots(each, 2);
         for (int i = 0; i < 2; i++) {
-            ItemStack p = i < price.size() ? price.get(i) : Icons.filler();
-            if (tips && i < price.size()) {
+            ItemStack p = i < priceIcons.size() ? priceIcons.get(i) : Icons.filler();
+            if (tips && i < priceIcons.size()) {
                 List<Component> tp = new ArrayList<>();
-                tp.add(Msg.menu("menu.price_each", "amount", e.format(each)));
+                tp.add(Msg.menu("menu.price_each", "amount", eco.format(each)));
                 int stack = r.item.getMaxStackSize();
                 if (stack > 1 && stack >= r.per) {
-                    tp.add(Msg.menu("menu.price_stack", "amount", e.format(each.multiply(stack / r.per))));
+                    tp.add(Msg.menu("menu.price_stack", "amount", eco.format(each.multiply(stack / r.per))));
                 }
                 Icons.addLore(p, tp);
             }
@@ -184,13 +199,14 @@ public final class TradeMenu extends PagedMenu<ShopRow> {
         amount.setCount(Math.min(64, Math.max(bundles, 1)));
         if (tips) {
             Icons.addLore(amount, List.of(
-                    Msg.menu(buy() ? "shop_menu.cost" : "shop_menu.you_get", "amount", e.format(total)),
+                    Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", eco.format(total)),
                     Msg.menu("menu.click_change")));
         }
         set(row, 6, Button.of(amount, (p, c) -> {
-            int i = chosen.getOrDefault(r.key, 0);
+            String key = chosenKey(e);
+            int i = chosen.getOrDefault(key, 0);
             i = c.isRight() ? (i + AMOUNTS.length - 1) % AMOUNTS.length : (i + 1) % AMOUNTS.length;
-            chosen.put(r.key, i);
+            chosen.put(key, i);
             refresh();
         }));
 
@@ -198,28 +214,28 @@ public final class TradeMenu extends PagedMenu<ShopRow> {
         boolean possible = bundles > 0;
         ItemStack act;
         List<Component> t8 = new ArrayList<>();
-        if (buy()) {
+        if (side == ShopType.BUY) {
             act = Icons.named(possible ? Items.LIME_CONCRETE : Items.GRAY_CONCRETE, Msg.menu("menu.buy"));
             t8.add(Msg.menu("shop_menu.buy_line", "count", items, "item", r.item.getHoverName().getString()));
-            t8.add(Msg.menu("shop_menu.total", "amount", e.format(total)));
-            t8.add(Msg.menu("menu.balance_now", "balance", e.format(balance)));
-            if (balance.compareTo(total) >= 0) t8.add(Msg.menu("menu.balance_after", "balance", e.format(balance.subtract(total))));
+            t8.add(Msg.menu("shop_menu.total", "amount", eco.format(total)));
+            t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
+            if (balance.compareTo(total) >= 0) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.subtract(total))));
             else t8.add(Msg.menu("menu.not_enough"));
         } else {
             act = Icons.named(possible ? Items.GOLD_BLOCK : Items.GRAY_CONCRETE, Msg.menu("menu.sell"));
             t8.add(Msg.menu("shop_menu.sell_line", "count", items, "item", r.item.getHoverName().getString()));
-            t8.add(Msg.menu("shop_menu.you_get", "amount", e.format(total)));
-            t8.add(Msg.menu("menu.balance_now", "balance", e.format(balance)));
-            t8.add(Msg.menu("menu.balance_after", "balance", e.format(balance.add(total))));
+            t8.add(Msg.menu("shop_menu.you_get", "amount", eco.format(total)));
+            t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
+            t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
         }
         t8.add(Msg.menu("menu.click_confirm"));
         if (tips) Icons.addLore(act, t8);
-        ShopTrade.Quote seen = ShopTrade.Quote.of(r); // the price shown above, checked again on Yes
+        ShopTrade.Quote seen = ShopTrade.Quote.of(r, side); // the price shown above, checked again on Yes
         set(row, 7, Button.of(act, (p, c) -> {
             if (!possible) return;
             ItemStack preview = r.item.copyWithCount(Math.max(1, Math.min(64, items)));
             ConfirmMenu.ask(p, preview, t8.subList(0, t8.size() - 1), who -> {
-                if (buy()) ShopTrade.buy(who, shop, r, bundles, seen);
+                if (side == ShopType.BUY) ShopTrade.buy(who, shop, r, bundles, seen);
                 else ShopTrade.sell(who, shop, r, bundles, seen);
                 open(who);
             }, this::open);

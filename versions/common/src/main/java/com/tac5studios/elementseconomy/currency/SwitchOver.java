@@ -257,7 +257,8 @@ public final class SwitchOver {
                     }
                     c.shopPrices++;
                     if (!preview) {
-                        r.price = price(step, r.price);
+                        if (r.buyPrice != null) r.buyPrice = price(step, r.buyPrice);
+                        if (r.sellPrice != null) r.sellPrice = price(step, r.sellPrice);
                         r.currency = newId;
                         changed = true;
                     }
@@ -286,8 +287,10 @@ public final class SwitchOver {
                     }
                     c.serverPrices++;
                     if (!preview) {
-                        r.price = price(step, r.price);
-                        r.rankPrices.replaceAll((rank, p) -> price(step, p));
+                        if (r.buyPrice != null) r.buyPrice = price(step, r.buyPrice);
+                        if (r.sellPrice != null) r.sellPrice = price(step, r.sellPrice);
+                        r.buyRankPrices.replaceAll((rank, p) -> price(step, p));
+                        r.sellRankPrices.replaceAll((rank, p) -> price(step, p));
                         r.currency = newId;
                         changed = true;
                     }

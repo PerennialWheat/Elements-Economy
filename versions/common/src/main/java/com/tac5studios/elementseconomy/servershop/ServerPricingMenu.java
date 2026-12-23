@@ -4,7 +4,6 @@ import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.messages.Msg;
 import com.tac5studios.elementseconomy.shop.ShopEvents;
-import com.tac5studios.elementseconomy.shop.ShopType;
 import com.tac5studios.elementseconomy.ui.Button;
 import com.tac5studios.elementseconomy.ui.Icons;
 import com.tac5studios.elementseconomy.ui.Menu;
@@ -13,7 +12,9 @@ import com.tac5studios.elementsvault.Currency;
 import com.tac5studios.elementsvault.Money;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -23,8 +24,9 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 
 /**
- * Staff pricing screen for one server shop row:
- * price · bundle size · stock limit + refill (stock limits on) · rank prices (rank prices on) · on/off · remove.
+ * Staff pricing screen for one server shop row: buy price, sell price, bundle size,
+ * stock limit + refill (stock limits on), buyback allowance, rank prices per side,
+ * on/off and remove.
  */
 public final class ServerPricingMenu extends Menu {
 
@@ -44,24 +46,14 @@ public final class ServerPricingMenu extends Menu {
         for (int i = 0; i < size(); i++) set(i, Button.display(Icons.filler()));
         Economy e = Economy.get();
         set(4, Button.display(row.item.copy()));
-
-        String priceText = Msg.raw("menu.no_price");
         Optional<Currency> cur = ServerShopTrade.currency(row);
-        if (e != null && row.priced() && cur.isPresent()) priceText = e.format(cur.get().of(row.price));
-        set(10, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu(shop.type == ShopType.BUY ? "shop_menu.price" : "shop_menu.offer"),
-                List.of(com.tac5studios.elementseconomy.util.Text.color(priceText).withStyle(s -> s.withItalic(false)), Msg.menu("menu.click_change"))), (p, c) ->
-                ask(p, Msg.menu("menu.enter_price"), (who, text) -> {
-                    Optional<Money> m = parse(text);
-                    if (m.isEmpty()) {
-                        Msg.send(who, "general.bad_amount", "input", text);
-                        return;
-                    }
-                    row.currency = m.get().currency().id().toString();
-                    row.price = m.get().amount();
-                    row.enabled = true;
-                })));
 
-        set(11, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
+        set(10, priceButton(e, cur, Items.GOLD_INGOT, "shop_menu.buy_price", row.buyPrice,
+                "menu.enter_buy_price", true));
+        set(11, priceButton(e, cur, Items.EMERALD, "shop_menu.sell_price", row.sellPrice,
+                "menu.enter_sell_price", false));
+
+        set(12, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
                 List.of(Msg.menu("shop_menu.per_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                 ask(p, Msg.menu("shop_menu.enter_per"), (who, text) -> {
                     Integer n = number(text);
@@ -77,7 +69,7 @@ public final class ServerPricingMenu extends Menu {
             lore.add(row.limited() ? Msg.menu("servershop.menu_stock", "count", row.stock, "max", row.stockMax) : Msg.menu("menu.unlimited"));
             lore.add(Msg.menu("servershop.menu_stock_hint"));
             lore.add(Msg.menu("menu.click_change"));
-            set(12, Button.of(Icons.named(Items.BARREL, Msg.menu("servershop.menu_stock_limit"), lore), (p, c) ->
+            set(13, Button.of(Icons.named(Items.BARREL, Msg.menu("servershop.menu_stock_limit"), lore), (p, c) ->
                     ask(p, Msg.menu("servershop.enter_stock"), (who, text) -> {
                         Integer n = number(text);
                         if (n == null || n < 0) {
@@ -88,7 +80,7 @@ public final class ServerPricingMenu extends Menu {
                         row.stock = n;
                         row.lastRefill = System.currentTimeMillis();
                     })));
-            set(13, Button.of(Icons.named(Items.CLOCK, Msg.menu("servershop.menu_refill", "count", row.refillAmount, "minutes", row.refillMinutes),
+            set(14, Button.of(Icons.named(Items.CLOCK, Msg.menu("servershop.menu_refill", "count", row.refillAmount, "minutes", row.refillMinutes),
                     List.of(Msg.menu("servershop.menu_refill_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                     ask(p, Msg.menu("servershop.enter_refill"), (who, text) -> {
                         String[] parts = text.trim().split("\\s+");
@@ -104,38 +96,11 @@ public final class ServerPricingMenu extends Menu {
         }
 
         if (Features.on(Features.SS_RANK_PRICES)) {
-            List<Component> lore = new ArrayList<>();
-            if (e != null && cur.isPresent()) {
-                for (Map.Entry<String, BigInteger> rp : row.rankPrices.entrySet()) {
-                    lore.add(Component.literal(rp.getKey() + ": " + e.format(cur.get().of(rp.getValue()))));
-                }
-            }
-            lore.add(Msg.menu("servershop.menu_rank_hint"));
-            lore.add(Msg.menu("menu.click_change"));
-            set(14, Button.of(Icons.named(Items.EMERALD, Msg.menu("servershop.menu_rank_title"), lore), (p, c) ->
-                    ask(p, Msg.menu("servershop.enter_rank"), (who, text) -> {
-                        String t = text.trim();
-                        int sp = t.lastIndexOf(' ');
-                        if (sp <= 0) {
-                            Msg.send(who, "general.bad_amount", "input", text);
-                            return;
-                        }
-                        String rank = t.substring(0, sp).trim().toLowerCase();
-                        String amount = t.substring(sp + 1).trim();
-                        if (amount.equals("-")) {
-                            row.rankPrices.remove(rank);
-                            return;
-                        }
-                        Optional<Money> m = parse(amount);
-                        if (m.isEmpty() || !m.get().currency().id().toString().equals(row.currency)) {
-                            Msg.send(who, "general.bad_amount", "input", text);
-                            return;
-                        }
-                        row.rankPrices.put(rank, m.get().amount());
-                    })));
+            set(15, rankButton(e, cur, "shop_menu.buy_rank", row.buyRankPrices, true));
+            set(16, rankButton(e, cur, "shop_menu.sell_rank", row.sellRankPrices, false));
         }
 
-        set(16, Button.of(Icons.named(row.enabled ? Items.LIME_DYE : Items.GRAY_DYE, Msg.menu(row.enabled ? "shop_menu.on" : "shop_menu.off")), (p, c) -> {
+        set(17, Button.of(Icons.named(row.enabled ? Items.LIME_DYE : Items.GRAY_DYE, Msg.menu(row.enabled ? "shop_menu.on" : "shop_menu.off")), (p, c) -> {
             if (!row.priced()) {
                 Msg.send(p, "shop.no_price", "item", row.item.getHoverName().getString(), "shop", shop.name);
                 return;
@@ -145,6 +110,20 @@ public final class ServerPricingMenu extends Menu {
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, p.getUUID());
             refresh();
         }));
+
+        if (row.hasSellPrice() || shop.effectiveType().hasSellSide()) {
+            set(18, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", row.wanted),
+                    List.of(Msg.menu("shop_menu.wanted_hint"), Msg.menu("menu.click_change"))), (p, c) ->
+                    ask(p, Msg.menu("shop_menu.enter_wanted"), (who, text) -> {
+                        Integer n = number(text);
+                        if (n == null || n < 0) {
+                            Msg.send(who, "general.bad_amount", "input", text);
+                            return;
+                        }
+                        row.wanted = n;
+                    })));
+        }
+
         set(22, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
         set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("servershop.menu_remove")), (p, c) -> {
             shop.rows.remove(row.key);
@@ -152,6 +131,89 @@ public final class ServerPricingMenu extends Menu {
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
             back.open(p);
         }));
+    }
+
+    private Button priceButton(Economy e, Optional<Currency> cur, Item item, String labelKey,
+                               @Nullable BigInteger amount, String promptKey, boolean buySide) {
+        String priceText = Msg.raw("menu.no_price");
+        if (e != null && cur.isPresent() && amount != null && amount.signum() > 0) {
+            priceText = e.format(cur.get().of(amount));
+        }
+        return Button.of(Icons.named(item, Msg.menu(labelKey),
+                List.of(com.tac5studios.elementseconomy.util.Text.color(priceText).withStyle(s -> s.withItalic(false)),
+                        Msg.menu("shop_menu.price_hint"))), (p, c) ->
+                ask(p, Msg.menu(promptKey), (who, text) -> setPrice(who, buySide, text)));
+    }
+
+    private void setPrice(ServerPlayer who, boolean buySide, String raw) {
+        String text = raw.trim();
+        if (text.equals("-")) {
+            if (buySide) row.buyPrice = null;
+            else row.sellPrice = null;
+            return;
+        }
+        Optional<Money> m = parse(text);
+        if (m.isEmpty() || m.get().amount().signum() <= 0) {
+            Msg.send(who, "general.bad_amount", "input", text);
+            return;
+        }
+        BigInteger amount = m.get().amount();
+        BigInteger nextBuy = buySide ? amount : row.buyPrice;
+        BigInteger nextSell = buySide ? row.sellPrice : amount;
+        if (Features.on(Features.BLOCK_SELL_ABOVE_BUY) && nextBuy != null && nextSell != null
+                && nextSell.compareTo(nextBuy) > 0) {
+            Msg.send(who, "shop.sell_above_buy");
+            return;
+        }
+        row.currency = m.get().currency().id().toString();
+        if (buySide) row.buyPrice = amount;
+        else row.sellPrice = amount;
+        row.enabled = true;
+    }
+
+    private Button rankButton(Economy e, Optional<Currency> cur, String labelKey,
+                              Map<String, BigInteger> ranks, boolean buySide) {
+        List<Component> lore = new ArrayList<>();
+        if (e != null && cur.isPresent()) {
+            for (Map.Entry<String, BigInteger> rp : ranks.entrySet()) {
+                lore.add(Component.literal(rp.getKey() + ": " + e.format(cur.get().of(rp.getValue()))));
+            }
+        }
+        lore.add(Msg.menu("servershop.menu_rank_hint"));
+        lore.add(Msg.menu("menu.click_change"));
+        return Button.of(Icons.named(Items.EMERALD, Msg.menu(labelKey), lore), (p, c) ->
+                ask(p, Msg.menu("servershop.enter_rank"), (who, text) -> {
+                    String t = text.trim();
+                    int sp = t.lastIndexOf(' ');
+                    if (sp <= 0) {
+                        Msg.send(who, "general.bad_amount", "input", text);
+                        return;
+                    }
+                    String rank = t.substring(0, sp).trim().toLowerCase();
+                    String amount = t.substring(sp + 1).trim();
+                    if (amount.equals("-")) {
+                        ranks.remove(rank);
+                        return;
+                    }
+                    Optional<Money> m = parse(amount);
+                    if (m.isEmpty() || !m.get().currency().id().toString().equals(row.currency)) {
+                        Msg.send(who, "general.bad_amount", "input", text);
+                        return;
+                    }
+                    BigInteger value = m.get().amount();
+                    if (value.signum() <= 0) {
+                        Msg.send(who, "general.bad_amount", "input", text);
+                        return;
+                    }
+                    BigInteger baseBuy = buySide ? value : row.buyPrice;
+                    BigInteger baseSell = buySide ? row.sellPrice : value;
+                    if (Features.on(Features.BLOCK_SELL_ABOVE_BUY) && baseBuy != null && baseSell != null
+                            && baseSell.compareTo(baseBuy) > 0) {
+                        Msg.send(who, "shop.sell_above_buy");
+                        return;
+                    }
+                    ranks.put(rank, value);
+                }));
     }
 
     /** Prices are in the primary currency. */

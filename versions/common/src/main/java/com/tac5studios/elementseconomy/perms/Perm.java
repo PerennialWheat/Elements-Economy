@@ -80,6 +80,7 @@ public final class Perm {
     // ---------- player shops ----------
     public static final String SHOP_CREATE_BUY = node("shop.create.buy", Who.PLAYER, Features.PLAYER_SHOPS, Features.PS_CREATE_BUY);
     public static final String SHOP_CREATE_SELL = node("shop.create.sell", Who.PLAYER, Features.PLAYER_SHOPS, Features.PS_CREATE_SELL);
+    public static final String SHOP_CREATE_BOTH = node("shop.create.both", Who.PLAYER, Features.PLAYER_SHOPS, Features.PS_CREATE_BOTH);
     public static final String SHOP_RENAME = node("shop.rename", Who.PLAYER, Features.PLAYER_SHOPS, Features.PS_RENAME);
     public static final String SHOP_REMOVE = node("shop.remove", Who.PLAYER, Features.PLAYER_SHOPS, Features.PS_REMOVE);
     public static final String SHOP_MANAGE = node("shop.manage", Who.PLAYER, Features.PLAYER_SHOPS, Features.PS_MANAGE);

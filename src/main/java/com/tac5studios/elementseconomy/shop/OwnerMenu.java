@@ -51,12 +51,16 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
 
     @Override
     protected Component emptyText() {
-        return Msg.menu(shop.type == ShopType.BUY ? "shop_menu.owner_empty_buy" : "shop_menu.owner_empty_sell");
+        return switch (shop.effectiveType()) {
+            case BUY -> Msg.menu("shop_menu.owner_empty_buy");
+            case SELL -> Msg.menu("shop_menu.owner_empty_sell");
+            case BOTH -> Msg.menu("shop_menu.owner_empty_both");
+        };
     }
 
-    /** BUY: pick up new item types from the container and vault as unpriced rows. */
+    /** BUY and BOTH: pick up new item types from the container and vault as unpriced rows. */
     private void scan() {
-        if (shop.type != ShopType.BUY) return;
+        if (shop.type == ShopType.SELL) return;
         ServerLevel level = ShopTrade.level(viewer, shop);
         if (level == null) return;
         List<ItemStack> types = new ArrayList<>(ShopStock.types(ShopStock.shop(level, shop)));
@@ -87,15 +91,19 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         ServerLevel level = ShopTrade.level(viewer, shop);
         Optional<Currency> cur = ShopTrade.currency(r);
 
-        // 1: stock (BUY) or wanted (SELL), with owner details
+        // 1: stock and/or wanted, with owner details
+        ShopType effective = shop.effectiveType();
+        boolean showBuy = r.hasBuyPrice() || shop.type != ShopType.SELL || effective.hasBuySide();
+        boolean showSell = r.hasSellPrice() || shop.type != ShopType.BUY || effective.hasSellSide();
         ItemStack info;
         List<Component> tips = new ArrayList<>();
-        if (shop.type == ShopType.BUY) {
+        if (showBuy) {
             int inShop = level == null ? 0 : ShopStock.countShop(level, shop, r);
             int inVault = level == null ? 0 : ShopStock.countVault(level, shop, r);
             info = Icons.named(Items.PAPER, Msg.menu("shop_menu.in_shop", "shop", inShop, "vault", inVault));
             info.setCount(Math.max(1, Math.min(64, inShop)));
             if (shop.vault != null) tips.add(Msg.menu("shop_menu.restock_below", "count", ShopConfig.RESTOCK_BELOW.get()));
+            if (showSell) tips.add(Msg.menu("menu.wanted", "count", r.wanted));
         } else {
             info = Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", r.wanted));
             if (level != null) {
@@ -110,14 +118,9 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         set(row, 1, Button.display(r.item.copy()));
         set(row, 2, Button.display(Icons.filler()));
 
-        // 4-5: price, or "No price set"
-        if (r.priced() && cur.isPresent() && e != null) {
-            List<ItemStack> price = PriceIcons.slots(cur.get().of(r.price), 2);
-            for (int i = 0; i < 2; i++) set(row, 3 + i, Button.display(i < price.size() ? price.get(i) : Icons.filler()));
-        } else {
-            set(row, 3, Button.display(Icons.named(Items.BARRIER, Msg.menu("menu.no_price"))));
-            set(row, 4, Button.display(Icons.filler()));
-        }
+        // 4-5: buy and sell prices, or "No price set" on each side
+        set(row, 3, Button.display(priceSlot(e, cur, r.buyPrice, "shop_menu.buy_price")));
+        set(row, 4, Button.display(priceSlot(e, cur, r.sellPrice, "shop_menu.sell_price")));
         set(row, 5, Button.display(Icons.filler()));
 
         // 7: bundle size / daily limit
@@ -144,6 +147,18 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         }));
     }
 
+    private static ItemStack priceSlot(Economy e, Optional<Currency> cur, BigInteger price, String labelKey) {
+        if (e != null && cur.isPresent() && price != null && price.signum() > 0) {
+            List<ItemStack> icons = PriceIcons.slots(cur.get().of(price), 1);
+            if (!icons.isEmpty()) {
+                ItemStack icon = icons.get(0);
+                Icons.addLore(icon, List.of(Msg.menu(labelKey)));
+                return icon;
+            }
+        }
+        return Icons.named(Items.BARRIER, Msg.menu(labelKey), List.of(Msg.menu("menu.no_price")));
+    }
+
     @Override
     protected void drawNav() {
         Economy e = Economy.get();
@@ -168,7 +183,8 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
             }
         }
         if (tillLines.isEmpty()) tillLines.add(Msg.menu("shop_menu.till_empty"));
-        if (shop.type == ShopType.BUY) {
+        ShopType navType = shop.effectiveType();
+        if (!navType.hasSellSide()) {
             tillLines.add(Msg.menu("shop_menu.click_collect"));
             navButton(1, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("shop_menu.earnings"), tillLines), (p, c) -> {
                 collect(p);
@@ -266,11 +282,9 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         }, this::open);
     }
 
-    /** Sell shops: the item in the owner's hand becomes a new row. */
-    /** Sell shops: shift-click an item in your inventory to add it to what the shop buys. */
+    /** Shift-click an item in your inventory to add it to what the shop trades. */
     @Override
     protected boolean onInventoryShiftClick(ServerPlayer p, ItemStack stack) {
-        if (shop.type != ShopType.SELL) return false;
         add(stack);
         return true;
     }

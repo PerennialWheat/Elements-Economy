@@ -99,13 +99,15 @@ public final class ShopRegistryImpl implements ShopRegistry {
         for (BlockPos p : s.positions) positions.add(new ShopPosition(s.dimension, p));
         ShopPosition vault = s.vault == null ? null : new ShopPosition(s.dimension, s.vault);
         Instant created = s.created > 0 ? Instant.ofEpochMilli(s.created) : null;
-        return new ShopInfo(s.id, ShopSource.PLAYER, s.owner, s.ownerName, s.name, type(s.type), s.open,
+        return new ShopInfo(s.id, ShopSource.PLAYER, s.owner, s.ownerName, s.name, type(s.effectiveType()), s.open,
                 positions, vault, offers, created, s.visible, s.hologram);
     }
 
     private static ShopOffer offer(ShopRow r) {
-        Money price = ShopTrade.currency(r).map(c -> c.of(r.price)).orElse(null);
-        return new ShopOffer(r.key, r.item == null ? ItemStack.EMPTY : r.item, price, r.per, r.dailyLimit,
+        Optional<com.tac5studios.elementsvault.Currency> currency = ShopTrade.currency(r);
+        Money buy = currency.map(c -> r.buyPrice == null ? null : c.of(r.buyPrice)).orElse(null);
+        Money sell = currency.map(c -> r.sellPrice == null ? null : c.of(r.sellPrice)).orElse(null);
+        return new ShopOffer(r.key, r.item == null ? ItemStack.EMPTY : r.item, buy, sell, r.per, r.dailyLimit,
                 r.enabled, r.wanted);
     }
 
@@ -119,12 +121,8 @@ public final class ShopRegistryImpl implements ShopRegistry {
             if (r.item != null) {
                 inShop = ShopStock.countShop(level, s, r);
                 inVault = ShopStock.countVault(level, s, r);
-                if (s.type == com.tac5studios.elementseconomy.shop.ShopType.BUY) {
-                    available = ShopStock.available(level, s, r);
-                } else {
-                    room = ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
-                    available = Math.min(Math.max(0, r.wanted), room);
-                }
+                if (r.buyListed()) available = ShopStock.available(level, s, r);
+                if (r.sellListed()) room = ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
             }
             int capacity = r.item == null ? 0 : ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
             offers.add(new OfferStock(r.key, inShop, inVault, available, room, capacity));
@@ -143,21 +141,24 @@ public final class ShopRegistryImpl implements ShopRegistry {
             ShopPosition p = block(link.target());
             if (p != null) positions.add(p);
         }
-        return new ShopInfo(s.id, ShopSource.SERVER, null, null, s.name, type(s.type), s.open,
+        return new ShopInfo(s.id, ShopSource.SERVER, null, null, s.name, type(s.effectiveType()), s.open,
                 positions, null, offers, null, s.visible, s.hologram);
     }
 
     private static ShopOffer offer(ServerRow r) {
-        Money price = ServerShopTrade.currency(r).map(c -> c.of(r.price)).orElse(null);
-        return new ShopOffer(r.key, r.item == null ? ItemStack.EMPTY : r.item, price, r.per, 0, r.enabled, 0);
+        Optional<com.tac5studios.elementsvault.Currency> currency = ServerShopTrade.currency(r);
+        Money buy = currency.map(c -> r.buyPrice == null ? null : c.of(r.buyPrice)).orElse(null);
+        Money sell = currency.map(c -> r.sellPrice == null ? null : c.of(r.sellPrice)).orElse(null);
+        return new ShopOffer(r.key, r.item == null ? ItemStack.EMPTY : r.item, buy, sell, r.per, 0, r.enabled, r.wanted);
     }
 
     private static StockSnapshot stock(ServerShop s) {
         List<OfferStock> offers = new ArrayList<>();
         for (ServerRow r : s.rows.values()) {
-            int left = ServerShopTrade.left(r);
-            int room = s.type == com.tac5studios.elementseconomy.shop.ShopType.SELL ? left : 0;
-            offers.add(new OfferStock(r.key, left, 0, left, room, room));
+            int stockLeft = ServerShopTrade.stockLeft(r);
+            int available = r.buyListed() ? stockLeft : 0;
+            int room = r.sellListed() ? ServerShopTrade.buybackLeft(r) : 0;
+            offers.add(new OfferStock(r.key, stockLeft, 0, available, room, room));
         }
         return new StockSnapshot(s.id, Instant.now(), offers);
     }
@@ -168,6 +169,7 @@ public final class ShopRegistryImpl implements ShopRegistry {
         return switch (type) {
             case BUY -> ShopType.BUY;
             case SELL -> ShopType.SELL;
+            case BOTH -> ShopType.BOTH;
         };
     }
 

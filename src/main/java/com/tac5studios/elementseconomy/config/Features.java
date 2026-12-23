@@ -34,7 +34,7 @@ public final class Features {
     public static final BooleanValue SHOP_BRIDGE, BRIDGE_ITEM_PRICED, BRIDGE_MONEY_PRICED, BRIDGE_CONVERT_ON_LOAD;
 
     // Player shops
-    public static final BooleanValue PLAYER_SHOPS, PS_CREATE_BUY, PS_CREATE_SELL, PS_RENAME, PS_REMOVE, PS_MANAGE,
+    public static final BooleanValue PLAYER_SHOPS, PS_CREATE_BUY, PS_CREATE_SELL, PS_CREATE_BOTH, PS_RENAME, PS_REMOVE, PS_MANAGE,
             PS_SALE_ALERTS, PS_PROTECTION, PS_BLOCK_EXTRACTION, PS_EXPLOSION_BLOCK, PS_CLAIM_CHECK, PS_RANK_LIMITS,
             PS_CREATE_FEE, PS_DAILY_LIMITS, PS_CLAIM_ACCESS, PS_DISPLAY, PS_SIGN;
 
@@ -55,7 +55,7 @@ public final class Features {
             SS_VILLAGER, SS_BLOCK, SS_STOCK_LIMITS, SS_RANK_PRICES;
 
     // Trade behaviour
-    public static final BooleanValue PARTIAL_FILL;
+    public static final BooleanValue PARTIAL_FILL, BLOCK_SELL_ABOVE_BUY;
 
     // Menus
     public static final BooleanValue UI_PAGES, UI_SEARCH, UI_SORT, UI_CATEGORIES, UI_CONFIRM, UI_SOUNDS,
@@ -146,6 +146,7 @@ public final class Features {
         PLAYER_SHOPS = sw(b, "enabled", true, "Turn player shops on or off. (restart)");
         PS_CREATE_BUY = sw(b, "create_buy", true, "Players can make shops that sell to players with /shop create buy. (restart)");
         PS_CREATE_SELL = sw(b, "create_sell", true, "Players can make shops that buy from players with /shop create sell. (restart)");
+        PS_CREATE_BOTH = sw(b, "create_both", true, "Players can make shops that buy and sell with /shop create both. (restart)");
         PS_RENAME = sw(b, "rename", true, "Owners can rename their shop. (restart)");
         PS_REMOVE = sw(b, "remove", true, "Owners can remove their shop. (restart)");
         PS_MANAGE = sw(b, "manage", true, "Owners can open the owner screen. (restart)");
@@ -214,6 +215,7 @@ public final class Features {
 
         b.comment("How shop trades behave.").push("trades");
         PARTIAL_FILL = sw(b, "partial_fill", false, "Scale a trade down to the amount that fits when stock, space, funds or the shop's spending limit cannot cover the whole trade.");
+        BLOCK_SELL_ABOVE_BUY = sw(b, "block_sell_above_buy", true, "Reject an offer whose sell price is higher than its buy price, so players can't buy and instantly sell back for a profit.");
         b.pop();
 
         b.comment("Shop and auction house menus.").push("ui");

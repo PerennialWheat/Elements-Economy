@@ -41,7 +41,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Trading with server shops. Buy shops take the player's money; sell shops pay the player.
+ * Trading with server shops. Each row's buy and sell sides trade independently.
  * Stock limits and rank prices apply when switched on. A registered sale handler can route the
  * money through another economy; otherwise buy shops withdraw and sell shops deposit.
  */
@@ -51,30 +51,43 @@ public final class ServerShopTrade {
 
     public static Optional<Currency> currency(ServerRow r) {
         Economy e = Economy.get();
-        ResourceLocation id = ResourceLocation.tryParse(r.currency);
+        ResourceLocation id = ResourceLocation.tryParse(r.currency == null ? "" : r.currency);
         return e == null || id == null ? Optional.empty() : e.currency(id);
     }
 
-    /** Price per bundle for this player: their rank's price when rank prices are on, else the normal price. */
-    public static BigInteger price(ServerRow r, UUID player) {
-        if (Features.on(Features.SERVER_SHOPS, Features.SS_RANK_PRICES) && !r.rankPrices.isEmpty()) {
-            Optional<String> rank = NexusHook.rank(player);
-            if (rank.isPresent()) {
-                for (Map.Entry<String, BigInteger> e : r.rankPrices.entrySet()) {
-                    if (e.getKey().equalsIgnoreCase(rank.get())) return e.getValue();
+    /** Price per bundle for this player on one side: their rank's price when rank prices are on, else the normal price. */
+    public static BigInteger price(ServerRow r, UUID player, ShopType side) {
+        BigInteger base = side == ShopType.SELL ? r.sellPrice : r.buyPrice;
+        if (base == null) return BigInteger.ZERO;
+        if (Features.on(Features.SERVER_SHOPS, Features.SS_RANK_PRICES)) {
+            Map<String, BigInteger> ranks = side == ShopType.SELL ? r.sellRankPrices : r.buyRankPrices;
+            if (!ranks.isEmpty()) {
+                Optional<String> rank = NexusHook.rank(player);
+                if (rank.isPresent()) {
+                    for (Map.Entry<String, BigInteger> e : ranks.entrySet()) {
+                        if (e.getKey().equalsIgnoreCase(rank.get())) return e.getValue();
+                    }
                 }
             }
         }
-        return r.price;
+        return base;
     }
 
-    public static boolean rankPriced(ServerRow r, UUID player) {
-        return !price(r, player).equals(r.price);
+    public static boolean rankPriced(ServerRow r, UUID player, ShopType side) {
+        BigInteger base = side == ShopType.SELL ? r.sellPrice : r.buyPrice;
+        return base != null && !price(r, player, side).equals(base);
     }
 
-    /** Items left to trade on this row, or Integer.MAX_VALUE when unlimited. */
-    public static int left(ServerRow r) {
-        return Features.on(Features.SERVER_SHOPS, Features.SS_STOCK_LIMITS) && r.limited() ? Math.max(0, r.stock) : Integer.MAX_VALUE;
+    /** Items left to sell to customers on the buy side, or Integer.MAX_VALUE when unlimited. */
+    public static int stockLeft(ServerRow r) {
+        return Features.on(Features.SERVER_SHOPS, Features.SS_STOCK_LIMITS) && r.limited()
+                ? Math.max(0, r.stock) : Integer.MAX_VALUE;
+    }
+
+    /** Items the server will still buy on the sell side, or Integer.MAX_VALUE when unlimited. */
+    public static int buybackLeft(ServerRow r) {
+        if (!Features.on(Features.SERVER_SHOPS, Features.SS_STOCK_LIMITS)) return Integer.MAX_VALUE;
+        return Math.max(0, r.wanted);
     }
 
     private static List<ShopPosition> positions(ServerShop s) {
@@ -122,11 +135,11 @@ public final class ServerShopTrade {
     }
 
     private static ShopSaleReceipt receipt(ShopSale sale, Currency currency, ShopSaleSettlement settlement,
-                                           int postStock, ShopSaleHandler handler) {
+                                           int postTradeStock, ShopSaleHandler handler) {
         Money tax = settlement != null && settlement.tax() != null ? settlement.tax() : currency.zero();
         String reference = settlement == null ? null : settlement.reference();
         String handlerId = handler == null ? null : handler.id().toString();
-        return new ShopSaleReceipt(sale, sale.total(), tax, reference, postStock, Instant.now(), handlerId);
+        return new ShopSaleReceipt(sale, sale.total(), tax, reference, postTradeStock, Instant.now(), handlerId);
     }
 
     private static ShopSaleSettlement settle(ShopSaleHandler handler, ShopSale sale) {
@@ -148,26 +161,32 @@ public final class ServerShopTrade {
         }
     }
 
-    public static boolean trade(ServerPlayer p, ServerShop s, ServerRow r, int bundles) {
+    /** Trade with one side of a server shop row. */
+    public static boolean trade(ServerPlayer p, ServerShop s, ServerRow r, int bundles, ShopType side) {
+        if (side == ShopType.BOTH) return false;
         Economy e = Economy.get();
         Optional<Currency> cur = currency(r);
         if (!s.open) {
             Msg.send(p, "shop.closed", "shop", s.name);
             return false;
         }
-        if (e == null || cur.isEmpty() || !r.listed() || bundles <= 0) {
+        if (e == null || cur.isEmpty() || bundles <= 0) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
         String itemName = r.item.getHoverName().getString();
         int requested = bundles * r.per;
         boolean partial = Features.on(Features.PARTIAL_FILL);
-        BigInteger pricePerBundle = price(r, p.getUUID());
+        BigInteger pricePerBundle = price(r, p.getUUID(), side);
         Slots inv = ShopTrade.inventory(p);
         Cause cause = Cause.shop("server:" + s.id, p.getUUID());
-        int stockLeft = left(r);
 
-        if (s.type == ShopType.BUY) {
+        if (side == ShopType.BUY) {
+            if (!r.buyListed() || r.buyPrice == null) {
+                Msg.send(p, "general.currency_unavailable");
+                return false;
+            }
+            int stockLeft = stockLeft(r);
             Money have = e.spendable(p.getUUID(), cur.get());
             int affordable = ShopSaleMath.affordableItems(have.amount(), pricePerBundle, r.per, requested);
             int room = ShopStock.room(inv, r.item, requested);
@@ -237,6 +256,11 @@ public final class ServerShopTrade {
         }
 
         // SELL server shop: the server buys from the player.
+        if (!r.sellListed() || r.sellPrice == null) {
+            Msg.send(p, "general.currency_unavailable");
+            return false;
+        }
+        int buybackLeft = buybackLeft(r);
         BigInteger requestedCost = ShopSaleMath.cost(pricePerBundle, r.per, requested);
         ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.SERVER, s.id, s.name, null, ShopTrade.saleType(ShopType.SELL),
                 positions(s), r.key, r.item, r.per, requested, requested, cur.get().of(pricePerBundle),
@@ -251,8 +275,8 @@ public final class ServerShopTrade {
             }
         }
         int carry = ShopStock.count(inv, r.item);
-        int fill = partial ? Math.min(requested, Math.min(stockLeft, Math.min(carry, spendableItems))) : requested;
-        if (stockLeft < fill) {
+        int fill = partial ? Math.min(requested, Math.min(buybackLeft, Math.min(carry, spendableItems))) : requested;
+        if (buybackLeft < fill) {
             Msg.send(p, "servershop.stock_limit", "item", itemName);
             return false;
         }
@@ -265,7 +289,7 @@ public final class ServerShopTrade {
             return false;
         }
         if (fill <= 0) {
-            if (stockLeft <= 0) Msg.send(p, "servershop.stock_limit", "item", itemName);
+            if (buybackLeft <= 0) Msg.send(p, "servershop.stock_limit", "item", itemName);
             else if (spendableItems <= 0) Msg.send(p, "shop.not_buying");
             else if (carry <= 0) Msg.send(p, "general.bad_amount", "input", requested);
             else Msg.send(p, "general.currency_unavailable");
@@ -308,11 +332,11 @@ public final class ServerShopTrade {
             }
         }
         p.containerMenu.broadcastChanges();
-        if (stockLeft != Integer.MAX_VALUE) {
-            r.stock -= fill;
+        if (buybackLeft != Integer.MAX_VALUE) {
+            r.wanted = Math.max(0, r.wanted - fill);
             ServerShops.save(s);
         }
-        int postStock = stockLeft == Integer.MAX_VALUE ? 0 : r.stock;
+        int postStock = r.limited() ? r.stock : 0;
         Msg.send(p, "shop.sold", "count", fill, "item", itemName, "amount", e.format(total));
         if (Features.on(Features.API, Features.API_EVENTS)) {
             NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, false));
