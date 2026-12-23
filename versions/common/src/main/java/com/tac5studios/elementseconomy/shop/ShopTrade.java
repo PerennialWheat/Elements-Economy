@@ -421,9 +421,9 @@ public final class ShopTrade {
 
     private static void alert(ServerPlayer customer, Shop s, String key, int items, String item, String amount) {
         if (!Features.on(Features.PS_SALE_ALERTS) || customer.getUUID().equals(s.owner)) return;
-        ServerPlayer owner = customer.server.getPlayerList().getPlayer(s.owner);
+        ServerPlayer owner = Players.server(customer).getPlayerList().getPlayer(s.owner);
         if (owner != null) {
-            Msg.send(owner, key, "player", customer.getGameProfile().getName(), "count", items, "item", item,
+            Msg.send(owner, key, "player", customer.getScoreboardName(), "count", items, "item", item,
                     "shop", s.name, "amount", amount);
         }
     }
