@@ -18,7 +18,10 @@ import com.tac5studios.elementsvault.Result;
 import com.tac5studios.elementsvault.backend.CurrencyBackend;
 import com.tac5studios.elementsvault.event.BalanceChangedEvent;
 import com.tac5studios.elementsvault.event.RegisterCurrencyBackendsEvent;
+import com.tac5studios.elementsvault.event.RegisterShopSaleHandlersEvent;
 import com.tac5studios.elementsvault.event.TransactionEvent;
+import com.tac5studios.elementsvault.shop.ShopSale;
+import com.tac5studios.elementsvault.shop.ShopSaleHandler;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -60,6 +63,7 @@ public final class Economy implements EconomyService {
     private static Economy instance;
 
     private final Map<ResourceLocation, CurrencyBackend> backends = new LinkedHashMap<>();
+    private final List<ShopSaleHandler> saleHandlers = new ArrayList<>();
     private final DigitalCurrency digitalCurrency = new DigitalCurrency();
     private final DigitalBackend digital = new DigitalBackend(digitalCurrency);
     private Currency primary;
@@ -110,6 +114,7 @@ public final class Economy implements EconomyService {
             facade = null;
         }
         backends.clear();
+        saleHandlers.clear();
         backends.put(digitalCurrency.id(), digital);
 
         // Coins from detected mods and confirmed vanilla items.
@@ -130,6 +135,12 @@ public final class Economy implements EconomyService {
                 if (b.isAvailable() && !backends.containsKey(b.currency().id())) {
                     backends.put(b.currency().id(), b);
                     ElementsEconomy.LOGGER.info("[Economy] Currency added by another mod: {}", b.currency().id());
+                }
+            }));
+            NeoForge.EVENT_BUS.post(new RegisterShopSaleHandlersEvent(h -> {
+                if (h.isAvailable()) {
+                    saleHandlers.add(h);
+                    ElementsEconomy.LOGGER.info("[Economy] Shop sale handler added by another mod: {}", h.id());
                 }
             }));
         }
@@ -259,6 +270,14 @@ public final class Economy implements EconomyService {
     public Optional<Currency> currency(ResourceLocation id) {
         CurrencyBackend b = backends.get(id);
         return b == null ? Optional.empty() : Optional.of(b.currency());
+    }
+
+    /** The registered handler that settles this sale, or null for the built-in money flow. */
+    public ShopSaleHandler saleHandlerFor(ShopSale sale) {
+        for (ShopSaleHandler h : saleHandlers) {
+            if (h.handles(sale)) return h;
+        }
+        return null;
     }
 
     public DigitalCurrency digitalCurrency() {

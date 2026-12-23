@@ -54,6 +54,9 @@ public final class Features {
     public static final BooleanValue SERVER_SHOPS, SS_CREATE, SS_EDIT, SS_DELETE, SS_OPEN_COMMAND, SS_NPC_HOOK,
             SS_VILLAGER, SS_BLOCK, SS_STOCK_LIMITS, SS_RANK_PRICES;
 
+    // Trade behaviour
+    public static final BooleanValue PARTIAL_FILL;
+
     // Menus
     public static final BooleanValue UI_PAGES, UI_SEARCH, UI_SORT, UI_CATEGORIES, UI_CONFIRM, UI_SOUNDS,
             UI_BALANCE_BUTTON, UI_TOOLTIPS, UI_THEME_PACK;
@@ -207,6 +210,10 @@ public final class Features {
         SS_BLOCK = sw(b, "block", true, "Server shops can open from a block staff choose.");
         SS_STOCK_LIMITS = sw(b, "stock_limits", false, "Server shops can run out and refill on a timer.");
         SS_RANK_PRICES = sw(b, "rank_prices", false, "Server shop prices can change by rank.");
+        b.pop();
+
+        b.comment("How shop trades behave.").push("trades");
+        PARTIAL_FILL = sw(b, "partial_fill", false, "Scale a trade down to the amount that fits when stock, space, funds or the shop's spending limit cannot cover the whole trade.");
         b.pop();
 
         b.comment("Shop and auction house menus.").push("ui");
