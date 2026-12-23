@@ -222,6 +222,8 @@ sell_above_buy = "{prefix}&cThe sell price can't be higher than the buy price."
 renamed = "{prefix}&7Shop renamed to &f{name}&7."
 # Shop removed.
 removed = "{prefix}&7Shop removed. The container is normal again."
+# Staff gave /shop owner a value that is not an account UUID.
+bad_owner = "{prefix}&cThat isn't a valid account UUID."
 # Shop owner changed by staff.
 owner_set = "{prefix}&7Shop owner set to &f{owner}&7."
 # Not your shop.

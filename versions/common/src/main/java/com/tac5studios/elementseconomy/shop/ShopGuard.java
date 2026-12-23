@@ -52,7 +52,8 @@ public final class ShopGuard {
     public static boolean earlyClick(ServerPlayer p, BlockPos pos, InteractionHand hand) {
         if (p.isSpectator() || !Features.on(Features.PLAYER_SHOPS, Features.PS_CLAIM_ACCESS)) return false;
         Shop s = Shops.at(p.level(), pos);
-        if (s == null || !s.claimAccess || s.owner.equals(p.getUUID())) return false;
+        boolean manager = s != null && (s.owner.equals(p.getUUID()) || Perm.has(p, Perm.SHOP_OTHERS));
+        if (s == null || !s.claimAccess || manager) return false;
         if (p.isSecondaryUseActive() && (Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) return false;
         if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN)) return false;
         if (hand == InteractionHand.MAIN_HAND) openFor(p, s);
