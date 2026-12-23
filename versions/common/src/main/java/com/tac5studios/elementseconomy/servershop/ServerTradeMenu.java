@@ -131,14 +131,18 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         set(row, 2, Button.display(Icons.filler()));
 
         // 4-5: price
-        List<ItemStack> priceIcons = PriceIcons.slots(each, 2);
+        boolean free = each.amount().signum() == 0 && Features.on(Features.ALLOW_FREE_PRICES);
+        String priceText = free ? Msg.raw("menu.free") : eco.format(each);
+        List<ItemStack> priceIcons = free
+                ? List.of(Icons.named(cur.get().icon().getItem(), Msg.menu("menu.free")))
+                : PriceIcons.slots(each, 2);
         for (int i = 0; i < 2; i++) {
             ItemStack p = i < priceIcons.size() ? priceIcons.get(i) : Icons.filler();
             if (tips && i < priceIcons.size()) {
                 List<Component> tp = new ArrayList<>();
-                tp.add(Msg.menu("menu.price_each", "amount", eco.format(each)));
+                tp.add(Msg.menu("menu.price_each", "amount", priceText));
                 int stack = r.item.getMaxStackSize();
-                if (stack > 1 && stack >= r.per) tp.add(Msg.menu("menu.price_stack", "amount", eco.format(each.multiply(stack / r.per))));
+                if (stack > 1 && stack >= r.per) tp.add(Msg.menu("menu.price_stack", "amount", free ? priceText : eco.format(each.multiply(stack / r.per))));
                 if (ServerShopTrade.rankPriced(r, viewer.getUUID(), side)) tp.add(Msg.menu("menu.rank_price"));
                 Icons.addLore(p, tp);
             }
@@ -150,7 +154,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         ItemStack amount = Icons.named(Items.CHEST, Msg.menu("menu.amount", "count", Math.max(items, r.per)));
         amount.setCount(Math.min(64, Math.max(bundles, 1)));
         if (tips) {
-            Icons.addLore(amount, List.of(Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", eco.format(total)),
+            Icons.addLore(amount, List.of(Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", free ? priceText : eco.format(total)),
                     Msg.menu("menu.click_change")));
         }
         set(row, 6, Button.of(amount, (p, c) -> {
@@ -168,7 +172,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         if (side == ShopType.BUY) {
             act = Icons.named(possible ? Items.LIME_CONCRETE : Items.GRAY_CONCRETE, Msg.menu("menu.buy"));
             t8.add(Msg.menu("shop_menu.buy_line", "count", items, "item", itemName));
-            t8.add(Msg.menu("shop_menu.total", "amount", eco.format(total)));
+            t8.add(Msg.menu("shop_menu.total", "amount", free ? priceText : eco.format(total)));
             t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
             t8.add(balance.compareTo(total) >= 0
                     ? Msg.menu("menu.balance_after", "balance", eco.format(balance.subtract(total)))
@@ -176,7 +180,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         } else {
             act = Icons.named(possible ? Items.GOLD_BLOCK : Items.GRAY_CONCRETE, Msg.menu("menu.sell"));
             t8.add(Msg.menu("shop_menu.sell_line", "count", items, "item", itemName));
-            t8.add(Msg.menu("shop_menu.you_get", "amount", eco.format(total)));
+            t8.add(Msg.menu("shop_menu.you_get", "amount", free ? priceText : eco.format(total)));
             t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
             t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
         }

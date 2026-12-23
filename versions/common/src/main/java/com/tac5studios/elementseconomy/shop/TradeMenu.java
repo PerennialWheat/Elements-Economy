@@ -113,14 +113,9 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         return Math.min(carry, canBuyMore(r));
     }
 
-    /** SELL: how many more the shop takes (wanted, till and room). Never shown as money. */
+    /** SELL: how many more the shop takes (wanted, funds and room). Never shown as money. */
     private int canBuyMore(ShopRow r) {
-        ServerLevel level = ShopTrade.level(viewer, shop);
-        Optional<Currency> cur = ShopTrade.currency(r);
-        if (level == null || cur.isEmpty() || r.sellPrice == null || r.sellPrice.signum() <= 0) return 0;
-        BigInteger affordable = shop.till(cur.get().id().toString()).divide(r.sellPrice).multiply(BigInteger.valueOf(r.per));
-        int n = Math.min(r.wantedLeft(), affordable.min(BigInteger.valueOf(Integer.MAX_VALUE)).intValue());
-        return Math.min(n, ShopStock.roomForSold(level, shop, r, n));
+        return ShopTrade.sellableItems(shop, r, viewer);
     }
 
     /** Chosen bundles, capped by what's possible (0 = none possible). */
@@ -178,15 +173,19 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         set(row, 2, Button.display(Icons.filler()));
 
         // 4-5: price per bundle
-        List<ItemStack> priceIcons = PriceIcons.slots(each, 2);
+        boolean free = price.signum() == 0 && Features.on(Features.ALLOW_FREE_PRICES);
+        String priceText = free ? Msg.raw("menu.free") : eco.format(each);
+        List<ItemStack> priceIcons = free
+                ? List.of(Icons.named(cur.get().icon().getItem(), Msg.menu("menu.free")))
+                : PriceIcons.slots(each, 2);
         for (int i = 0; i < 2; i++) {
             ItemStack p = i < priceIcons.size() ? priceIcons.get(i) : Icons.filler();
             if (tips && i < priceIcons.size()) {
                 List<Component> tp = new ArrayList<>();
-                tp.add(Msg.menu("menu.price_each", "amount", eco.format(each)));
+                tp.add(Msg.menu("menu.price_each", "amount", priceText));
                 int stack = r.item.getMaxStackSize();
                 if (stack > 1 && stack >= r.per) {
-                    tp.add(Msg.menu("menu.price_stack", "amount", eco.format(each.multiply(stack / r.per))));
+                    tp.add(Msg.menu("menu.price_stack", "amount", free ? priceText : eco.format(each.multiply(stack / r.per))));
                 }
                 Icons.addLore(p, tp);
             }
@@ -199,7 +198,7 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         amount.setCount(Math.min(64, Math.max(bundles, 1)));
         if (tips) {
             Icons.addLore(amount, List.of(
-                    Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", eco.format(total)),
+                    Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", free ? priceText : eco.format(total)),
                     Msg.menu("menu.click_change")));
         }
         set(row, 6, Button.of(amount, (p, c) -> {
@@ -217,14 +216,14 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         if (side == ShopType.BUY) {
             act = Icons.named(possible ? Items.LIME_CONCRETE : Items.GRAY_CONCRETE, Msg.menu("menu.buy"));
             t8.add(Msg.menu("shop_menu.buy_line", "count", items, "item", r.item.getHoverName().getString()));
-            t8.add(Msg.menu("shop_menu.total", "amount", eco.format(total)));
+            t8.add(Msg.menu("shop_menu.total", "amount", free ? priceText : eco.format(total)));
             t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
             if (balance.compareTo(total) >= 0) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.subtract(total))));
             else t8.add(Msg.menu("menu.not_enough"));
         } else {
             act = Icons.named(possible ? Items.GOLD_BLOCK : Items.GRAY_CONCRETE, Msg.menu("menu.sell"));
             t8.add(Msg.menu("shop_menu.sell_line", "count", items, "item", r.item.getHoverName().getString()));
-            t8.add(Msg.menu("shop_menu.you_get", "amount", eco.format(total)));
+            t8.add(Msg.menu("shop_menu.you_get", "amount", free ? priceText : eco.format(total)));
             t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
             t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
         }
