@@ -293,8 +293,12 @@ public final class ShopTrade {
      * limited only by wanted and room.
      */
     public static int sellableItems(Shop s, ShopRow r, ServerPlayer p) {
+        return sellableItems(level(p, s), s, r, p.getUUID());
+    }
+
+    /** SELL: items the shop can pay for, for display checks that have no customer player at hand. */
+    public static int sellableItems(ServerLevel level, Shop s, ShopRow r, UUID customer) {
         Economy e = Economy.get();
-        ServerLevel level = level(p, s);
         Optional<Currency> cur = currency(r);
         if (e == null || level == null || cur.isEmpty() || r.item == null || r.item.isEmpty() || r.sellPrice == null) {
             return 0;
@@ -305,11 +309,11 @@ public final class ShopTrade {
         cap = ShopStock.roomForSold(level, s, r, cap);
         if (cap <= 0) return 0;
         if (r.sellPrice.signum() <= 0) return cap;
-        Cause cause = Cause.shop(s.id, p.getUUID());
+        Cause cause = Cause.shop(s.id, customer);
         BigInteger cost = ShopSaleMath.cost(r.sellPrice, r.per, cap);
         ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.PLAYER, s.id, s.name, s.owner,
                 saleType(ShopType.SELL), positions(s), r.key, r.item, r.per, cap, cap,
-                cur.get().of(r.sellPrice), cur.get().of(cost), p.getUUID(), false, cause);
+                cur.get().of(r.sellPrice), cur.get().of(cost), customer, false, cause);
         ShopSaleHandler handler = e.saleHandlerFor(provisional);
         int affordable;
         if (handler != null) {

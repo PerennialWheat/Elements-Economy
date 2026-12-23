@@ -232,17 +232,17 @@ public final class ShopDisplays {
         for (ShopRow r : s.rows.values()) {
             if (!r.listed()) continue;
             boolean buyOk = r.buyListed() && ShopStock.available(level, s, r) >= r.per;
-            boolean sellOk = r.sellListed() && r.wantedLeft() >= r.per && canPay(s, r)
+            boolean sellOk = r.sellListed() && r.wantedLeft() >= r.per && canPay(level, s, r)
                     && ShopStock.roomForSold(level, s, r, r.per) >= r.per;
             if (buyOk || sellOk) out.add(r);
         }
         return out;
     }
 
-    private static boolean canPay(Shop s, ShopRow r) {
+    private static boolean canPay(ServerLevel level, Shop s, ShopRow r) {
         if (r.sellPrice == null) return false;
         if (r.sellPrice.signum() <= 0) return true;
-        return s.till(r.currency == null ? "" : r.currency).compareTo(r.sellPrice) >= 0;
+        return ShopTrade.sellableItems(level, s, r, new java.util.UUID(0L, 0L)) >= r.per;
     }
 
     private static Component signText(Shop s, Status status) {
