@@ -84,8 +84,16 @@ public final class ShopSettingsImpl implements ShopSettings {
         if (source == ShopSource.SERVER || owner == null) return false;
         Shop s = Shops.get(shopId);
         if (s == null) return false;
+        String previousName = s.ownerName == null || s.ownerName.isBlank() ? s.owner.toString() : s.ownerName;
+        String newOwnerName = ownerName == null || ownerName.isBlank() ? owner.toString() : ownerName;
+        // Keep a custom shop name, but move an untouched default name to the new owner.
+        if (s.name == null || s.name.isBlank() || s.name.equals(previousName + "'s shop")) {
+            String defaultName = newOwnerName + "'s shop";
+            int max = ShopConfig.NAME_MAX.get();
+            s.name = defaultName.length() > max ? defaultName.substring(0, max) : defaultName;
+        }
         s.owner = owner;
-        s.ownerName = ownerName == null || ownerName.isBlank() ? owner.toString() : ownerName;
+        s.ownerName = newOwnerName;
         Shops.save(s);
         ShopDisplays.touch(s.id);
         fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.OWNER_CHANGED);
