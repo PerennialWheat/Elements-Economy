@@ -41,6 +41,16 @@ public final class ServerShop {
         this.type = type;
     }
 
+    /** Trading direction derived from the rows' listed sides, falling back to the creation mode. */
+    public ShopType effectiveType() {
+        boolean buy = false, sell = false;
+        for (ServerRow r : rows.values()) {
+            if (r.buyListed()) buy = true;
+            if (r.sellListed()) sell = true;
+        }
+        return buy || sell ? ShopType.of(buy, sell) : type;
+    }
+
     JsonObject toJson() {
         JsonObject o = new JsonObject();
         o.addProperty("name", name);
@@ -70,7 +80,7 @@ public final class ServerShop {
         s.hologram = !o.has("hologram") || o.get("hologram").getAsBoolean();
         if (o.has("rows")) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("rows").entrySet()) {
-                s.rows.put(e.getKey(), ServerRow.fromJson(e.getKey(), e.getValue().getAsJsonObject()));
+                s.rows.put(e.getKey(), ServerRow.fromJson(e.getKey(), e.getValue().getAsJsonObject(), s.type));
             }
         }
         if (o.has("links")) {

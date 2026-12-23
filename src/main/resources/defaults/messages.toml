@@ -214,6 +214,10 @@ fee_not_enough = "{prefix}&cMaking a shop costs &e{amount}&c."
 created_buy = "{prefix}&aBuy shop created. Put items in it, then set prices with &e/shop manage&a."
 # Sell shop created.
 created_sell = "{prefix}&aSell shop created. Choose what you buy and your offer with &e/shop manage&a."
+# Buy and sell shop created.
+created_both = "{prefix}&aBuy & sell shop created. Add items and set buy and sell prices with &e/shop manage&a."
+# The sell price would be higher than the buy price.
+sell_above_buy = "{prefix}&cThe sell price can't be higher than the buy price."
 # Shop renamed.
 renamed = "{prefix}&7Shop renamed to &f{name}&7."
 # Shop removed.
@@ -322,6 +326,8 @@ menu_rank_prices = "&d{count} rank price(s)"
 menu_selling = "&bSelling to players"
 # Editor row label, sell shop.
 menu_buying = "&6Buying from players"
+# Editor row label, both sides.
+menu_both = "&dBuying and selling"
 # Add item button.
 menu_add = "&eAdd items"
 # Hopper tooltip: shift-click to add.
@@ -595,6 +601,10 @@ yes = "&a&lYes"
 no = "&c&lNo"
 # Anvil prompt for a price.
 enter_price = "Enter a price"
+# Anvil prompt for a buy price.
+enter_buy_price = "Enter a buy price (or - to clear)"
+# Anvil prompt for a sell price.
+enter_sell_price = "Enter a sell price (or - to clear)"
 # Anvil prompt for search.
 enter_search = "Search items"
 # Anvil prompt for a name.
@@ -623,6 +633,8 @@ clear_search = "&cClear search: &f{text}"
 owner_empty_buy = "&7Put items in the shop or its stock vault"
 # Owner screen, sell shop, empty.
 owner_empty_sell = "&7Hold an item and click the hopper to buy it"
+# Owner screen, buy and sell shop, empty.
+owner_empty_both = "&7Add items or stock the shop, then set buy and sell prices"
 # Stock in shop and vault.
 in_shop = "&7In shop: &f{shop} &8| &7In vault: &f{vault}"
 # Restock threshold.
@@ -663,6 +675,16 @@ enter_funds = "Amount to add"
 price = "&6Price"
 # Offer button.
 offer = "&6Offer"
+# Buy price button (customer pays).
+buy_price = "&6Buy price &7(customer pays)"
+# Sell price button (shop pays).
+sell_price = "&bSell price &7(shop pays)"
+# Price input hint.
+price_hint = "&8Enter a price, or - to clear this side"
+# Buy side rank prices button.
+buy_rank = "&dBuy rank prices"
+# Sell side rank prices button.
+sell_rank = "&dSell rank prices"
 # Bundle hint.
 per_hint = "&7How many items each sale gives"
 # Anvil prompt for bundle size.
@@ -699,6 +721,10 @@ name = "&f{shop}"
 for_sale = "&bFOR SALE"
 # Sell shops (players sell here).
 we_buy = "&6WE BUY"
+# Shops that both buy and sell.
+buy_and_sell = "&dBUY & SELL"
+# Both-sided shop with nothing tradeable right now.
+unavailable = "&e... UNAVAILABLE"
 # Open.
 open = "&a● OPEN"
 # Closed by the owner.

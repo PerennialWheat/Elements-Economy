@@ -13,14 +13,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
+import org.jetbrains.annotations.Nullable;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Pricing screen for one row (auction-house sell-screen template, LOCKED):
- * price · bundle size · daily limit (buy shops) or wanted amount (sell shops) · for sale on/off.
- * Prices are set in the server's primary currency.
+ * Pricing screen for one row: buy price (customer pays), sell price (shop pays), bundle size,
+ * daily limit or wanted amount, and the listing on/off switch. Prices are set in the server's
+ * primary currency; enter {@code -} to clear a side.
  */
 public final class PricingMenu extends Menu {
 
@@ -45,25 +47,12 @@ public final class PricingMenu extends Menu {
         for (int i = 0; i < size(); i++) set(i, Button.display(Icons.filler()));
         Economy e = Economy.get();
         set(4, Button.display(row.item.copy()));
-
-        // Price
-        String priceText = Msg.raw("menu.no_price");
         Optional<Currency> cur = ShopTrade.currency(row);
-        if (e != null && row.priced() && cur.isPresent()) priceText = e.format(cur.get().of(row.price));
-        set(10, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu(shop.type == ShopType.BUY ? "shop_menu.price" : "shop_menu.offer"),
-                List.of(com.tac5studios.elementseconomy.util.Text.color(priceText).withStyle(s -> s.withItalic(false)), Msg.menu("menu.click_change"))), (p, c) ->
-                ask(p, Msg.menu("menu.enter_price"), (who, text) -> {
-                    if (e == null || e.primaryCurrency() == null) return;
-                    Currency pc = e.primaryCurrency();
-                    Optional<Money> m = e.parse(pc, text);
-                    if (m.isEmpty()) {
-                        Msg.send(who, "general.bad_amount", "input", text);
-                        return;
-                    }
-                    row.currency = pc.id().toString();
-                    row.price = m.get().amount();
-                    if (!row.enabled) row.enabled = true; // pricing a new item puts it on sale
-                })));
+
+        set(10, priceButton(e, cur, Items.GOLD_INGOT, "shop_menu.buy_price", row.buyPrice,
+                "menu.enter_buy_price", true));
+        set(11, priceButton(e, cur, Items.EMERALD, "shop_menu.sell_price", row.sellPrice,
+                "menu.enter_sell_price", false));
 
         // Bundle size
         set(12, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
@@ -77,21 +66,20 @@ public final class PricingMenu extends Menu {
                     row.per = n;
                 })));
 
-        // Daily limit (buy) or wanted (sell)
-        if (shop.type == ShopType.BUY) {
-            if (Features.on(Features.PS_DAILY_LIMITS)) {
-                set(14, Button.of(Icons.named(Items.CLOCK, Msg.menu("shop_menu.daily", "count", row.dailyLimit == 0 ? "-" : row.dailyLimit),
-                        List.of(Msg.menu("shop_menu.daily_hint"), Msg.menu("menu.click_change"))), (p, c) ->
-                        ask(p, Msg.menu("shop_menu.enter_daily"), (who, text) -> {
-                            Integer n = number(text);
-                            if (n == null || n < 0) {
-                                Msg.send(who, "general.bad_amount", "input", text);
-                                return;
-                            }
-                            row.dailyLimit = n;
-                        })));
-            }
-        } else {
+        if (Features.on(Features.PS_DAILY_LIMITS)) {
+            set(13, Button.of(Icons.named(Items.CLOCK, Msg.menu("shop_menu.daily", "count", row.dailyLimit == 0 ? "-" : row.dailyLimit),
+                    List.of(Msg.menu("shop_menu.daily_hint"), Msg.menu("menu.click_change"))), (p, c) ->
+                    ask(p, Msg.menu("shop_menu.enter_daily"), (who, text) -> {
+                        Integer n = number(text);
+                        if (n == null || n < 0) {
+                            Msg.send(who, "general.bad_amount", "input", text);
+                            return;
+                        }
+                        row.dailyLimit = n;
+                    })));
+        }
+
+        if (row.hasSellPrice() || shop.effectiveType().hasSellSide()) {
             set(14, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", row.wanted),
                     List.of(Msg.menu("shop_menu.wanted_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                     ask(p, Msg.menu("shop_menu.enter_wanted"), (who, text) -> {
@@ -117,16 +105,55 @@ public final class PricingMenu extends Menu {
             refresh();
         }));
 
-        // Back, and remove (sell shops: rows are the owner's list)
+        // Back and remove
         set(22, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
-        if (shop.type == ShopType.SELL) {
-            set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("shop_menu.remove_row")), (p, c) -> {
-                shop.rows.remove(row.key);
-                Shops.save(shop);
-                ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
-                back.open(p);
-            }));
+        set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("shop_menu.remove_row")), (p, c) -> {
+            shop.rows.remove(row.key);
+            Shops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
+            back.open(p);
+        }));
+    }
+
+    private Button priceButton(Economy e, Optional<Currency> cur, net.minecraft.world.item.Item item,
+                               String labelKey, @Nullable BigInteger amount, String promptKey, boolean buySide) {
+        String priceText = Msg.raw("menu.no_price");
+        if (e != null && cur.isPresent() && amount != null && amount.signum() > 0) {
+            priceText = e.format(cur.get().of(amount));
         }
+        return Button.of(Icons.named(item, Msg.menu(labelKey),
+                List.of(com.tac5studios.elementseconomy.util.Text.color(priceText).withStyle(s -> s.withItalic(false)),
+                        Msg.menu("shop_menu.price_hint"))), (p, c) ->
+                ask(p, Msg.menu(promptKey), (who, text) -> setPrice(who, buySide, text)));
+    }
+
+    private void setPrice(ServerPlayer who, boolean buySide, String raw) {
+        String text = raw.trim();
+        if (text.equals("-")) {
+            if (buySide) row.buyPrice = null;
+            else row.sellPrice = null;
+            return;
+        }
+        Economy e = Economy.get();
+        if (e == null || e.primaryCurrency() == null) return;
+        Currency pc = e.primaryCurrency();
+        Optional<Money> m = e.parse(pc, text);
+        if (m.isEmpty() || m.get().amount().signum() <= 0) {
+            Msg.send(who, "general.bad_amount", "input", text);
+            return;
+        }
+        BigInteger amount = m.get().amount();
+        BigInteger nextBuy = buySide ? amount : row.buyPrice;
+        BigInteger nextSell = buySide ? row.sellPrice : amount;
+        if (Features.on(Features.BLOCK_SELL_ABOVE_BUY) && nextBuy != null && nextSell != null
+                && nextSell.compareTo(nextBuy) > 0) {
+            Msg.send(who, "shop.sell_above_buy");
+            return;
+        }
+        row.currency = pc.id().toString();
+        if (buySide) row.buyPrice = amount;
+        else row.sellPrice = amount;
+        if (!row.enabled) row.enabled = true; // pricing a new item puts it on sale
     }
 
     private void ask(ServerPlayer p, Component title, java.util.function.BiConsumer<ServerPlayer, String> apply) {

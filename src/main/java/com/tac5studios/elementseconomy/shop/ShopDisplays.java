@@ -223,30 +223,42 @@ public final class ShopDisplays {
         return featured(level, s).isEmpty() ? Status.EMPTY : Status.OPEN;
     }
 
-    /** Rows a customer could trade right now (buy: in stock; sell: the shop still wants it). */
+    /** Rows a customer could trade right now on at least one side. */
     private static List<ShopRow> featured(ServerLevel level, Shop s) {
         List<ShopRow> out = new ArrayList<>();
         for (ShopRow r : s.rows.values()) {
             if (!r.listed()) continue;
-            if (s.type == ShopType.BUY && ShopStock.available(level, s, r) < r.per) continue;
-            if (s.type == ShopType.SELL && (r.wanted < r.per || !canPay(s, r))) continue;
-            out.add(r);
+            boolean buyOk = r.buyListed() && ShopStock.available(level, s, r) >= r.per;
+            boolean sellOk = r.sellListed() && Math.max(0, r.wanted) >= r.per && canPay(s, r)
+                    && ShopStock.roomForSold(level, s, r, r.per) >= r.per;
+            if (buyOk || sellOk) out.add(r);
         }
         return out;
     }
 
     private static boolean canPay(Shop s, ShopRow r) {
-        return s.till(r.currency == null ? "" : r.currency).compareTo(r.price) >= 0;
+        if (r.sellPrice == null) return false;
+        if (r.sellPrice.signum() <= 0) return true;
+        return s.till(r.currency == null ? "" : r.currency).compareTo(r.sellPrice) >= 0;
     }
 
     private static Component signText(Shop s, Status status) {
         MutableComponent text = Component.empty();
         if (ShopConfig.SIGN_NAME.get()) text.append(Msg.text("display.name", "shop", s.name)).append("\n");
-        text.append(Msg.text(s.type == ShopType.BUY ? "display.for_sale" : "display.we_buy")).append("\n");
+        ShopType type = s.effectiveType();
+        text.append(Msg.text(switch (type) {
+            case BUY -> "display.for_sale";
+            case SELL -> "display.we_buy";
+            case BOTH -> "display.buy_and_sell";
+        })).append("\n");
         String key = switch (status) {
             case OPEN -> "display.open";
             case CLOSED -> "display.closed";
-            case EMPTY -> s.type == ShopType.BUY ? "display.sold_out" : "display.not_buying";
+            case EMPTY -> switch (type) {
+                case BUY -> "display.sold_out";
+                case SELL -> "display.not_buying";
+                case BOTH -> "display.unavailable";
+            };
         };
         text.append(Msg.text(key));
         return text;

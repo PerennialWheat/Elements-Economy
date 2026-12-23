@@ -3,12 +3,14 @@ package com.tac5studios.elementseconomy.shop;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 
 /**
- * One listing in a shop: an item type and its price.
- * BUY shops: price per bundle of {@code per} items. SELL shops: offer per bundle, up to {@code wanted} more items.
+ * One listing in a player shop: an item and up to two prices.
+ * {@code buyPrice} is what a customer pays; {@code sellPrice} is what the shop pays.
+ * Either side may be null, so a listing can be buy-only, sell-only or both.
  */
 public final class ShopRow {
 
@@ -17,8 +19,13 @@ public final class ShopRow {
     public ItemStack item;
     /** The saved item, kept as-is so nothing is lost if the item can't be read. */
     public JsonElement itemJson;
-    public String currency;      // currency id, empty = not priced yet
-    public BigInteger price = BigInteger.ZERO;
+    public String currency = "";      // currency id, empty = not priced yet
+    /** Customer pays this per bundle; null = the shop doesn't sell this. */
+    @Nullable
+    public BigInteger buyPrice;
+    /** Shop pays this per bundle; null = the shop doesn't buy this. */
+    @Nullable
+    public BigInteger sellPrice;
     public int per = 1;
     public int dailyLimit;       // per player per day, 0 = none
     public boolean enabled;
@@ -28,20 +35,47 @@ public final class ShopRow {
         this.key = key;
     }
 
-    public boolean priced() {
-        return currency != null && !currency.isEmpty() && price.signum() > 0;
+    public boolean hasBuyPrice() {
+        return buyPrice != null;
     }
 
-    /** Visible to buyers/sellers. */
+    public boolean hasSellPrice() {
+        return sellPrice != null;
+    }
+
+    public boolean buyPriced() {
+        return currency != null && !currency.isEmpty() && buyPrice != null && buyPrice.signum() > 0;
+    }
+
+    public boolean sellPriced() {
+        return currency != null && !currency.isEmpty() && sellPrice != null && sellPrice.signum() > 0;
+    }
+
+    public boolean priced() {
+        return buyPriced() || sellPriced();
+    }
+
+    /** Customers can buy from this row. */
+    public boolean buyListed() {
+        return enabled && buyPriced() && item != null;
+    }
+
+    /** Customers can sell to this row. */
+    public boolean sellListed() {
+        return enabled && sellPriced() && item != null;
+    }
+
+    /** Visible to buyers/sellers on at least one side. */
     public boolean listed() {
-        return enabled && priced() && item != null;
+        return buyListed() || sellListed();
     }
 
     JsonObject toJson() {
         JsonObject o = new JsonObject();
         o.add("item", itemJson);
         o.addProperty("currency", currency == null ? "" : currency);
-        o.addProperty("price", price.toString());
+        if (buyPrice != null) o.addProperty("buy_price", buyPrice.toString());
+        if (sellPrice != null) o.addProperty("sell_price", sellPrice.toString());
         o.addProperty("per", per);
         o.addProperty("daily_limit", dailyLimit);
         o.addProperty("enabled", enabled);
@@ -49,19 +83,34 @@ public final class ShopRow {
         return o;
     }
 
-    static ShopRow fromJson(String key, JsonObject o) {
+    static ShopRow fromJson(String key, JsonObject o, ShopType shopType) {
         ShopRow r = new ShopRow(key);
         r.itemJson = o.get("item");
         r.currency = o.has("currency") ? o.get("currency").getAsString() : "";
-        try {
-            r.price = o.has("price") ? new BigInteger(o.get("price").getAsString()) : BigInteger.ZERO;
-        } catch (NumberFormatException e) {
-            r.price = BigInteger.ZERO;
+        if (o.has("buy_price") || o.has("sell_price")) {
+            r.buyPrice = bigOrNull(o, "buy_price");
+            r.sellPrice = bigOrNull(o, "sell_price");
+        } else if (o.has("price")) {
+            BigInteger old = bigOrNull(o, "price");
+            if (old != null && old.signum() > 0) {
+                if (shopType == ShopType.SELL) r.sellPrice = old;
+                else r.buyPrice = old;
+            }
         }
         r.per = o.has("per") ? Math.max(1, o.get("per").getAsInt()) : 1;
         r.dailyLimit = o.has("daily_limit") ? o.get("daily_limit").getAsInt() : 0;
         r.enabled = o.has("enabled") && o.get("enabled").getAsBoolean();
         r.wanted = o.has("wanted") ? o.get("wanted").getAsInt() : 0;
         return r;
+    }
+
+    @Nullable
+    private static BigInteger bigOrNull(JsonObject o, String key) {
+        if (!o.has(key) || o.get(key).isJsonNull()) return null;
+        try {
+            return new BigInteger(o.get(key).getAsString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

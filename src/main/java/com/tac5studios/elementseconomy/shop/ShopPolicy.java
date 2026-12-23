@@ -25,8 +25,11 @@ public final class ShopPolicy {
     }
 
     private static com.tac5studios.elementsvault.shop.ShopType type(ShopType type) {
-        return type == ShopType.BUY ? com.tac5studios.elementsvault.shop.ShopType.BUY
-                : com.tac5studios.elementsvault.shop.ShopType.SELL;
+        return switch (type) {
+            case BUY -> com.tac5studios.elementsvault.shop.ShopType.BUY;
+            case SELL -> com.tac5studios.elementsvault.shop.ShopType.SELL;
+            case BOTH -> com.tac5studios.elementsvault.shop.ShopType.BOTH;
+        };
     }
 
     /** Pre-create policy. Denied sends the event's message (when set) to the player. */

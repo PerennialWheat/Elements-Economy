@@ -35,6 +35,7 @@ import java.util.UUID;
 /**
  * Buying from and selling to player shops. Every step is checked before anything moves,
  * and anything that fails half-way is put back (money refunded, items returned).
+ * Each row's buy and sell sides trade independently, so one row can offer both.
  * With trades.partial_fill on, a trade is scaled down to what stock, space, funds and the
  * shop's spending limit can cover.
  */
@@ -58,18 +59,25 @@ public final class ShopTrade {
 
     /** Economy's shop type as the Vault API shop type. */
     public static com.tac5studios.elementsvault.shop.ShopType saleType(ShopType type) {
-        return type == ShopType.BUY ? com.tac5studios.elementsvault.shop.ShopType.BUY
-                : com.tac5studios.elementsvault.shop.ShopType.SELL;
+        return switch (type) {
+            case BUY -> com.tac5studios.elementsvault.shop.ShopType.BUY;
+            case SELL -> com.tac5studios.elementsvault.shop.ShopType.SELL;
+            case BOTH -> com.tac5studios.elementsvault.shop.ShopType.BOTH;
+        };
     }
 
     /** The terms a customer saw on the confirm screen. The trade only goes through if they still hold. */
-    public record Quote(String currency, BigInteger price, int per) {
-        public static Quote of(ShopRow r) {
-            return new Quote(r.currency == null ? "" : r.currency, r.price, r.per);
+    public record Quote(ShopType side, String currency, BigInteger price, int per) {
+        public static Quote of(ShopRow r, ShopType side) {
+            BigInteger price = side == ShopType.BUY ? r.buyPrice : r.sellPrice;
+            return new Quote(side, r.currency == null ? "" : r.currency,
+                    price == null ? BigInteger.ZERO : price, r.per);
         }
 
         boolean matches(ShopRow r) {
-            return currency.equals(r.currency == null ? "" : r.currency) && price.equals(r.price) && per == r.per;
+            BigInteger now = side == ShopType.BUY ? r.buyPrice : r.sellPrice;
+            return currency.equals(r.currency == null ? "" : r.currency)
+                    && now != null && price.equals(now) && per == r.per;
         }
     }
 
@@ -133,9 +141,9 @@ public final class ShopTrade {
         }
     }
 
-    /** Player buys {@code bundles} bundles from a BUY shop. */
+    /** Player buys {@code bundles} bundles from a row's buy side. */
     public static boolean buy(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen) {
-        if (!seen.matches(r)) {
+        if (seen.side != ShopType.BUY || !seen.matches(r)) {
             Msg.send(p, "shop.price_changed");
             return false;
         }
@@ -146,10 +154,11 @@ public final class ShopTrade {
         Economy e = Economy.get();
         ServerLevel level = level(p, s);
         Optional<Currency> cur = currency(r);
-        if (e == null || level == null || cur.isEmpty() || !r.listed() || bundles <= 0) {
+        if (e == null || level == null || cur.isEmpty() || !r.buyListed() || r.buyPrice == null || bundles <= 0) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
+        BigInteger price = r.buyPrice;
         String itemName = r.item.getHoverName().getString();
         int requested = bundles * r.per;
         boolean partial = Features.on(Features.PARTIAL_FILL);
@@ -159,7 +168,7 @@ public final class ShopTrade {
             dailyRoom = Math.max(0, r.dailyLimit - ShopDaily.used(s, r, p.getUUID()));
         }
         Money have = e.spendable(p.getUUID(), cur.get());
-        int affordable = ShopSaleMath.affordableItems(have.amount(), r.price, r.per, requested);
+        int affordable = ShopSaleMath.affordableItems(have.amount(), price, r.per, requested);
         int room = ShopStock.room(inventory(p), r.item, requested);
         int fill = partial ? Math.min(requested, Math.min(available, Math.min(dailyRoom, Math.min(affordable, room)))) : requested;
 
@@ -172,7 +181,7 @@ public final class ShopTrade {
             return false;
         }
         if (affordable < fill) {
-            Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(ShopSaleMath.cost(r.price, r.per, requested))), "balance", e.format(have));
+            Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(ShopSaleMath.cost(price, r.per, requested))), "balance", e.format(have));
             return false;
         }
         if (room < fill) {
@@ -182,21 +191,21 @@ public final class ShopTrade {
         if (fill <= 0) {
             if (available <= 0) Msg.send(p, "shop.out_of_stock", "item", itemName);
             else if (dailyRoom <= 0) Msg.send(p, "shop.daily_limit", "item", itemName);
-            else if (affordable <= 0) Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(r.price)), "balance", e.format(have));
+            else if (affordable <= 0) Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(price)), "balance", e.format(have));
             else if (room <= 0) Msg.send(p, "shop.no_room");
             else Msg.send(p, "general.currency_unavailable");
             return false;
         }
 
-        BigInteger costAmount = ShopSaleMath.cost(r.price, r.per, fill);
-        if (r.price.signum() > 0 && costAmount.signum() == 0) {
-            Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(r.price)), "balance", e.format(have));
+        BigInteger costAmount = ShopSaleMath.cost(price, r.per, fill);
+        if (price.signum() > 0 && costAmount.signum() == 0) {
+            Msg.send(p, "shop.not_enough", "amount", e.format(cur.get().of(price)), "balance", e.format(have));
             return false;
         }
         Money cost = cur.get().of(costAmount);
         Cause cause = Cause.shop(s.id, p.getUUID());
         ShopSale sale = new ShopSale(UUID.randomUUID(), ShopSource.PLAYER, s.id, s.name, s.owner, saleType(ShopType.BUY),
-                positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(r.price), cost, p.getUUID(), true, cause);
+                positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(price), cost, p.getUUID(), true, cause);
         if (!firePre(p, sale)) return false;
         ShopSaleHandler handler = e.saleHandlerFor(sale);
 
@@ -274,9 +283,9 @@ public final class ShopTrade {
         }
     }
 
-    /** Player sells {@code bundles} bundles to a SELL shop. */
+    /** Player sells {@code bundles} bundles to a row's sell side. */
     public static boolean sell(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen) {
-        if (!seen.matches(r)) {
+        if (seen.side != ShopType.SELL || !seen.matches(r)) {
             Msg.send(p, "shop.price_changed");
             return false;
         }
@@ -287,18 +296,19 @@ public final class ShopTrade {
         Economy e = Economy.get();
         ServerLevel level = level(p, s);
         Optional<Currency> cur = currency(r);
-        if (e == null || level == null || cur.isEmpty() || !r.listed() || bundles <= 0) {
+        if (e == null || level == null || cur.isEmpty() || !r.sellListed() || r.sellPrice == null || bundles <= 0) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
+        BigInteger price = r.sellPrice;
         String itemName = r.item.getHoverName().getString();
         int requested = bundles * r.per;
         boolean partial = Features.on(Features.PARTIAL_FILL);
         IItemHandler inv = inventory(p);
         Cause cause = Cause.shop(s.id, p.getUUID());
-        BigInteger requestedCost = ShopSaleMath.cost(r.price, r.per, requested);
+        BigInteger requestedCost = ShopSaleMath.cost(price, r.per, requested);
         ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.PLAYER, s.id, s.name, s.owner, saleType(ShopType.SELL),
-                positions(s), r.key, r.item, r.per, requested, requested, cur.get().of(r.price), cur.get().of(requestedCost),
+                positions(s), r.key, r.item, r.per, requested, requested, cur.get().of(price), cur.get().of(requestedCost),
                 p.getUUID(), false, cause);
         ShopSaleHandler handler = e.saleHandlerFor(provisional);
         int spendableItems;
@@ -306,9 +316,9 @@ public final class ShopTrade {
             Money max = maxSpend(handler, provisional);
             spendableItems = max == null ? requested
                     : (max.currency().id().equals(cur.get().id())
-                        ? ShopSaleMath.affordableItems(max.amount(), r.price, r.per, requested) : 0);
+                        ? ShopSaleMath.affordableItems(max.amount(), price, r.per, requested) : 0);
         } else {
-            spendableItems = ShopSaleMath.affordableItems(s.till(cur.get().id().toString()), r.price, r.per, requested);
+            spendableItems = ShopSaleMath.affordableItems(s.till(cur.get().id().toString()), price, r.per, requested);
         }
         int wanted = Math.max(0, r.wanted);
         int carry = ShopStock.count(inv, r.item);
@@ -328,8 +338,8 @@ public final class ShopTrade {
             else Msg.send(p, "general.bad_amount", "input", requested);
             return false;
         }
-        BigInteger costAmount = ShopSaleMath.cost(r.price, r.per, fill);
-        if (r.price.signum() > 0 && costAmount.signum() == 0) {
+        BigInteger costAmount = ShopSaleMath.cost(price, r.per, fill);
+        if (price.signum() > 0 && costAmount.signum() == 0) {
             Msg.send(p, "shop.not_buying");
             return false;
         }
@@ -339,7 +349,7 @@ public final class ShopTrade {
             return false;
         }
         ShopSale sale = new ShopSale(provisional.tradeId(), ShopSource.PLAYER, s.id, s.name, s.owner, saleType(ShopType.SELL),
-                positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(r.price), offer, p.getUUID(), false, cause);
+                positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(price), offer, p.getUUID(), false, cause);
         if (!firePre(p, sale)) return false;
 
         if (handler != null) {

@@ -118,7 +118,7 @@ public final class StockVaults {
         if (s.vault == null || !Features.on(Features.STOCK_VAULTS)) return;
         ServerLevel level = server.getLevel(s.dimension);
         if (level == null || !level.isLoaded(s.pos()) || !level.isLoaded(s.vault)) return;
-        if (s.type == ShopType.SELL) {
+        if (s.effectiveType() == ShopType.SELL) {
             for (ShopRow r : s.rows.values()) {
                 if (r.item != null) ShopStock.moveShopToVault(level, s, r);
             }
@@ -126,7 +126,7 @@ public final class StockVaults {
         }
         int below = ShopConfig.RESTOCK_BELOW.get();
         for (ShopRow r : s.rows.values()) {
-            if (!r.listed()) continue;
+            if (!r.buyListed()) continue;
             int inShop = ShopStock.countShop(level, s, r);
             if (inShop >= below) continue;
             ShopStock.moveVaultToShop(level, s, r, Integer.MAX_VALUE);

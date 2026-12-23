@@ -53,25 +53,27 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
         Optional<Currency> cur = ServerShopTrade.currency(r);
 
         List<Component> info = new ArrayList<>();
-        if (r.limited() && Features.on(Features.SS_STOCK_LIMITS)) {
-            info.add(Msg.menu("servershop.menu_stock", "count", r.stock, "max", r.stockMax));
-            if (r.refillMinutes > 0) info.add(Msg.menu("servershop.menu_refill", "count", r.refillAmount, "minutes", r.refillMinutes));
-        } else {
-            info.add(Msg.menu("menu.unlimited"));
+        boolean showBuy = r.hasBuyPrice() || shop.effectiveType().hasBuySide();
+        boolean showSell = r.hasSellPrice() || shop.effectiveType().hasSellSide();
+        if (showBuy) {
+            if (r.limited() && Features.on(Features.SS_STOCK_LIMITS)) {
+                info.add(Msg.menu("servershop.menu_stock", "count", r.stock, "max", r.stockMax));
+                if (r.refillMinutes > 0) info.add(Msg.menu("servershop.menu_refill", "count", r.refillAmount, "minutes", r.refillMinutes));
+            } else {
+                info.add(Msg.menu("menu.unlimited"));
+            }
         }
-        if (!r.rankPrices.isEmpty() && Features.on(Features.SS_RANK_PRICES)) {
-            info.add(Msg.menu("servershop.menu_rank_prices", "count", r.rankPrices.size()));
+        if (showSell) info.add(Msg.menu("menu.wanted", "count", r.wanted));
+        if ((!r.buyRankPrices.isEmpty() || !r.sellRankPrices.isEmpty()) && Features.on(Features.SS_RANK_PRICES)) {
+            info.add(Msg.menu("servershop.menu_rank_prices", "count", r.buyRankPrices.size() + r.sellRankPrices.size()));
         }
-        set(row, 0, Button.display(Icons.named(Items.PAPER, Msg.menu(shop.type == ShopType.BUY ? "servershop.menu_selling" : "servershop.menu_buying"), info)));
+        String label = showBuy && showSell ? "servershop.menu_both"
+                : showBuy ? "servershop.menu_selling" : "servershop.menu_buying";
+        set(row, 0, Button.display(Icons.named(Items.PAPER, Msg.menu(label), info)));
         set(row, 1, Button.display(r.item.copy()));
         set(row, 2, Button.display(Icons.filler()));
-        if (r.priced() && cur.isPresent() && e != null) {
-            List<ItemStack> price = PriceIcons.slots(cur.get().of(r.price), 2);
-            for (int i = 0; i < 2; i++) set(row, 3 + i, Button.display(i < price.size() ? price.get(i) : Icons.filler()));
-        } else {
-            set(row, 3, Button.display(Icons.named(Items.BARRIER, Msg.menu("menu.no_price"))));
-            set(row, 4, Button.display(Icons.filler()));
-        }
+        set(row, 3, Button.display(priceSlot(e, cur, r.buyPrice, "shop_menu.buy_price")));
+        set(row, 4, Button.display(priceSlot(e, cur, r.sellPrice, "shop_menu.sell_price")));
         set(row, 5, Button.display(Icons.filler()));
         set(row, 6, Button.display(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", r.per))));
         set(row, 7, Button.of(Icons.named(Items.WRITABLE_BOOK, Msg.menu("shop_menu.edit"), List.of(Msg.menu("menu.click_change"))),
@@ -87,6 +89,18 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, r.key, p.getUUID());
             refresh();
         }));
+    }
+
+    private static ItemStack priceSlot(Economy e, Optional<Currency> cur, java.math.BigInteger price, String labelKey) {
+        if (e != null && cur.isPresent() && price != null && price.signum() > 0) {
+            List<ItemStack> icons = PriceIcons.slots(cur.get().of(price), 1);
+            if (!icons.isEmpty()) {
+                ItemStack icon = icons.get(0);
+                Icons.addLore(icon, List.of(Msg.menu(labelKey)));
+                return icon;
+            }
+        }
+        return Icons.named(Items.BARRIER, Msg.menu(labelKey), List.of(Msg.menu("menu.no_price")));
     }
 
     @Override

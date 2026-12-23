@@ -74,6 +74,10 @@ public final class ShopCommands {
             create.then(Commands.literal("sell").requires(s -> Perm.has(s, Perm.SHOP_CREATE_SELL)).executes(c -> create(c, ShopType.SELL)));
             createAny = true;
         }
+        if (Perm.enabled(Perm.SHOP_CREATE_BOTH)) {
+            create.then(Commands.literal("both").requires(s -> Perm.has(s, Perm.SHOP_CREATE_BOTH)).executes(c -> create(c, ShopType.BOTH)));
+            createAny = true;
+        }
         if (createAny) {
             shop.then(create);
             any = true;
@@ -231,7 +235,11 @@ public final class ShopCommands {
         Shops.add(s);
         for (BlockPos bp : s.positions) level.invalidateCapabilities(bp);
         ShopEvents.created(s, p.getUUID());
-        Msg.send(p, type == ShopType.BUY ? "shop.created_buy" : "shop.created_sell");
+        Msg.send(p, switch (type) {
+            case BUY -> "shop.created_buy";
+            case SELL -> "shop.created_sell";
+            case BOTH -> "shop.created_both";
+        });
         return 1;
     }
 

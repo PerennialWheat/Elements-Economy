@@ -59,6 +59,16 @@ public final class Shop {
         return positions.getFirst();
     }
 
+    /** Trading direction derived from the rows' listed sides, falling back to the creation mode. */
+    public ShopType effectiveType() {
+        boolean buy = false, sell = false;
+        for (ShopRow r : rows.values()) {
+            if (r.buyListed()) buy = true;
+            if (r.sellListed()) sell = true;
+        }
+        return buy || sell ? ShopType.of(buy, sell) : type;
+    }
+
     public BigInteger till(String currency) {
         return till.getOrDefault(currency, BigInteger.ZERO);
     }
@@ -104,7 +114,7 @@ public final class Shop {
         for (JsonElement e : o.getAsJsonArray("pos")) s.positions.add(BlockPos.of(e.getAsLong()));
         if (o.has("rows")) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("rows").entrySet()) {
-                s.rows.put(e.getKey(), ShopRow.fromJson(e.getKey(), e.getValue().getAsJsonObject()));
+                s.rows.put(e.getKey(), ShopRow.fromJson(e.getKey(), e.getValue().getAsJsonObject(), s.type));
             }
         }
         if (o.has("till")) {
