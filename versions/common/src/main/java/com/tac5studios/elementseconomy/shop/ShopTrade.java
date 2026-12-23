@@ -325,7 +325,7 @@ public final class ShopTrade {
         } else {
             spendableItems = ShopSaleMath.affordableItems(s.till(cur.get().id().toString()), price, r.per, requested);
         }
-        int wanted = Math.max(0, r.wanted);
+        int wanted = r.wantedLeft();
         int carry = ShopStock.count(inv, r.item);
         int room = ShopStock.roomForSold(level, s, r, requested);
         int fill = partial ? Math.min(requested, Math.min(wanted, Math.min(carry, Math.min(room, spendableItems)))) : requested;
@@ -376,7 +376,7 @@ public final class ShopTrade {
                 if (!left.isEmpty() && !p.getInventory().add(left)) p.drop(left, false);
             }
             p.containerMenu.broadcastChanges();
-            r.wanted = Math.max(0, r.wanted - fill);
+            consumeWanted(r, fill);
             Shops.save(s);
             if (s.vault != null && Features.on(Features.STOCK_VAULTS, Features.SV_RESTOCK_AFTER_SALE)) {
                 ShopStock.moveShopToVault(level, s, r);
@@ -410,7 +410,7 @@ public final class ShopTrade {
         p.containerMenu.broadcastChanges();
 
         if (!freePrice) s.addTill(cur.get().id().toString(), offer.amount().negate());
-        r.wanted = Math.max(0, r.wanted - fill);
+        consumeWanted(r, fill);
         Shops.save(s);
         if (s.vault != null && Features.on(Features.STOCK_VAULTS, Features.SV_RESTOCK_AFTER_SALE)) {
             ShopStock.moveShopToVault(level, s, r);
@@ -423,6 +423,10 @@ public final class ShopTrade {
         }
         firePost(null, sale, receipt(sale, cur.get(), null, postStock, null));
         return true;
+    }
+
+    private static void consumeWanted(ShopRow r, int fill) {
+        if (!r.unlimitedWanted()) r.wanted = Math.max(0, r.wanted - fill);
     }
 
     private static void alert(ServerPlayer customer, Shop s, String key, int items, String item, String amount) {

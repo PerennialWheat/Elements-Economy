@@ -119,7 +119,7 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         Optional<Currency> cur = ShopTrade.currency(r);
         if (level == null || cur.isEmpty() || r.sellPrice == null || r.sellPrice.signum() <= 0) return 0;
         BigInteger affordable = shop.till(cur.get().id().toString()).divide(r.sellPrice).multiply(BigInteger.valueOf(r.per));
-        int n = Math.min(Math.max(0, r.wanted), affordable.min(BigInteger.valueOf(Integer.MAX_VALUE)).intValue());
+        int n = Math.min(r.wantedLeft(), affordable.min(BigInteger.valueOf(Integer.MAX_VALUE)).intValue());
         return Math.min(n, ShopStock.roomForSold(level, shop, r, n));
     }
 

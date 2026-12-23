@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.shop.ShopType;
+import com.tac5studios.elementsvault.shop.ShopOffer;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,12 +38,24 @@ public final class ServerRow {
     public int refillAmount;
     public int refillMinutes;
     public long lastRefill;
-    public int wanted;         // buyback allowance for the sell side
+    /** Buyback allowance for the sell side; {@link #UNLIMITED} for no cap. */
+    public int wanted = UNLIMITED;
     public final Map<String, BigInteger> buyRankPrices = new LinkedHashMap<>();
     public final Map<String, BigInteger> sellRankPrices = new LinkedHashMap<>();
 
+    public static final int UNLIMITED = ShopOffer.UNLIMITED;
+
     public ServerRow(String key) {
         this.key = key;
+    }
+
+    public boolean unlimitedWanted() {
+        return wanted == UNLIMITED || wanted < 0;
+    }
+
+    /** How many more the server will buy, or {@link #UNLIMITED} when there is no cap. */
+    public int wantedLeft() {
+        return unlimitedWanted() ? UNLIMITED : Math.max(0, wanted);
     }
 
     public boolean hasBuyPrice() {
