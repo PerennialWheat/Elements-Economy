@@ -216,10 +216,11 @@ public final class ServerShopTrade {
                 return false;
             }
             Money total = cur.get().of(costAmount);
+            boolean freePrice = costAmount.signum() == 0;
             ShopSale sale = new ShopSale(UUID.randomUUID(), ShopSource.SERVER, s.id, s.name, null, ShopTrade.saleType(ShopType.BUY),
                     positions(s), r.key, r.item, r.per, fill, requested, cur.get().of(pricePerBundle), total, p.getUUID(), true, cause);
             if (!firePre(p, sale)) return false;
-            ShopSaleHandler handler = e.saleHandlerFor(sale);
+            ShopSaleHandler handler = freePrice ? null : e.saleHandlerFor(sale);
             ShopSaleSettlement settlement = null;
             if (handler != null) {
                 settlement = settle(handler, sale);
@@ -227,7 +228,7 @@ public final class ServerShopTrade {
                     sendSettlementFailure(p, settlement);
                     return false;
                 }
-            } else {
+            } else if (!freePrice) {
                 Result paid = e.pay(p.getUUID(), total, cause);
                 if (!paid.success()) {
                     Msg.send(p, "shop.not_enough", "amount", e.format(total), "balance", e.format(have));
@@ -261,11 +262,12 @@ public final class ServerShopTrade {
             return false;
         }
         int buybackLeft = buybackLeft(r);
+        boolean freePrice = pricePerBundle.signum() == 0;
         BigInteger requestedCost = ShopSaleMath.cost(pricePerBundle, r.per, requested);
         ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.SERVER, s.id, s.name, null, ShopTrade.saleType(ShopType.SELL),
                 positions(s), r.key, r.item, r.per, requested, requested, cur.get().of(pricePerBundle),
                 cur.get().of(requestedCost), p.getUUID(), false, cause);
-        ShopSaleHandler handler = e.saleHandlerFor(provisional);
+        ShopSaleHandler handler = freePrice ? null : e.saleHandlerFor(provisional);
         int spendableItems = requested;
         if (handler != null) {
             Money max = maxSpend(handler, provisional);
@@ -301,7 +303,7 @@ public final class ServerShopTrade {
             return false;
         }
         Money total = cur.get().of(costAmount);
-        if (!e.canDeposit(p.getUUID(), total).success()) {
+        if (!freePrice && !e.canDeposit(p.getUUID(), total).success()) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
@@ -323,7 +325,7 @@ public final class ServerShopTrade {
                 sendSettlementFailure(p, settlement);
                 return false;
             }
-        } else {
+        } else if (!freePrice) {
             Result paid = e.deposit(p.getUUID(), total, cause);
             if (!paid.success()) {
                 for (ItemStack st : taken) if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);

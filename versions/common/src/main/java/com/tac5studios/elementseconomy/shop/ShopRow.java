@@ -2,6 +2,7 @@ package com.tac5studios.elementseconomy.shop;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.tac5studios.elementseconomy.config.Features;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,11 +45,16 @@ public final class ShopRow {
     }
 
     public boolean buyPriced() {
-        return currency != null && !currency.isEmpty() && buyPrice != null && buyPrice.signum() > 0;
+        return currency != null && !currency.isEmpty() && usable(buyPrice);
     }
 
     public boolean sellPriced() {
-        return currency != null && !currency.isEmpty() && sellPrice != null && sellPrice.signum() > 0;
+        return currency != null && !currency.isEmpty() && usable(sellPrice);
+    }
+
+    private static boolean usable(BigInteger price) {
+        if (price == null) return false;
+        return price.signum() > 0 || (price.signum() == 0 && Features.on(Features.ALLOW_FREE_PRICES));
     }
 
     public boolean priced() {
