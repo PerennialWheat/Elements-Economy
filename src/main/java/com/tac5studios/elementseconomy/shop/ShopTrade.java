@@ -286,6 +286,42 @@ public final class ShopTrade {
         }
     }
 
+    /**
+     * SELL: most items the shop can pay for right now (wanted, funds and room). Uses the registered
+     * sale handler's spending limit when there is one, otherwise the shop's till. Free buybacks are
+     * limited only by wanted and room.
+     */
+    public static int sellableItems(Shop s, ShopRow r, ServerPlayer p) {
+        Economy e = Economy.get();
+        ServerLevel level = level(p, s);
+        Optional<Currency> cur = currency(r);
+        if (e == null || level == null || cur.isEmpty() || r.item == null || r.item.isEmpty() || r.sellPrice == null) {
+            return 0;
+        }
+        int wanted = r.wanted == Integer.MAX_VALUE || r.wanted < 0 ? Integer.MAX_VALUE : r.wanted;
+        int cap = Math.max(0, wanted);
+        if (cap <= 0) return 0;
+        cap = ShopStock.roomForSold(level, s, r, cap);
+        if (cap <= 0) return 0;
+        if (r.sellPrice.signum() <= 0) return cap;
+        Cause cause = Cause.shop(s.id, p.getUUID());
+        BigInteger cost = ShopSaleMath.cost(r.sellPrice, r.per, cap);
+        ShopSale provisional = new ShopSale(UUID.randomUUID(), ShopSource.PLAYER, s.id, s.name, s.owner,
+                saleType(ShopType.SELL), positions(s), r.key, r.item, r.per, cap, cap,
+                cur.get().of(r.sellPrice), cur.get().of(cost), p.getUUID(), false, cause);
+        ShopSaleHandler handler = e.saleHandlerFor(provisional);
+        int affordable;
+        if (handler != null) {
+            Money max = maxSpend(handler, provisional);
+            affordable = max == null ? cap
+                    : (max.currency().id().equals(cur.get().id())
+                        ? ShopSaleMath.affordableItems(max.amount(), r.sellPrice, r.per, cap) : 0);
+        } else {
+            affordable = ShopSaleMath.affordableItems(s.till(cur.get().id().toString()), r.sellPrice, r.per, cap);
+        }
+        return Math.min(cap, Math.max(0, affordable));
+    }
+
     /** Player sells {@code bundles} bundles to a row's sell side. */
     public static boolean sell(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen) {
         if (seen.side != ShopType.SELL || !seen.matches(r)) {
