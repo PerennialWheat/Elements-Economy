@@ -3,6 +3,7 @@ package com.tac5studios.elementseconomy.shop;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.tac5studios.elementseconomy.config.Features;
+import com.tac5studios.elementsvault.shop.ShopOffer;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,10 +31,22 @@ public final class ShopRow {
     public int per = 1;
     public int dailyLimit;       // per player per day, 0 = none
     public boolean enabled;
-    public int wanted;           // SELL: how many more the shop accepts
+    /** SELL/BOTH: how many more the shop accepts; {@link #UNLIMITED} for no cap. */
+    public int wanted = UNLIMITED;
+
+    public static final int UNLIMITED = ShopOffer.UNLIMITED;
 
     public ShopRow(String key) {
         this.key = key;
+    }
+
+    public boolean unlimitedWanted() {
+        return wanted == UNLIMITED || wanted < 0;
+    }
+
+    /** How many more the shop will buy, or {@link #UNLIMITED} when there is no cap. */
+    public int wantedLeft() {
+        return unlimitedWanted() ? UNLIMITED : Math.max(0, wanted);
     }
 
     public boolean hasBuyPrice() {
@@ -106,7 +119,7 @@ public final class ShopRow {
         r.per = o.has("per") ? Math.max(1, o.get("per").getAsInt()) : 1;
         r.dailyLimit = o.has("daily_limit") ? o.get("daily_limit").getAsInt() : 0;
         r.enabled = o.has("enabled") && o.get("enabled").getAsBoolean();
-        r.wanted = o.has("wanted") ? o.get("wanted").getAsInt() : 0;
+        r.wanted = o.has("wanted") ? o.get("wanted").getAsInt() : UNLIMITED;
         return r;
     }
 

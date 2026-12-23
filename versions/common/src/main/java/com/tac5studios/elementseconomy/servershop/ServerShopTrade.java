@@ -87,7 +87,7 @@ public final class ServerShopTrade {
     /** Items the server will still buy on the sell side, or Integer.MAX_VALUE when unlimited. */
     public static int buybackLeft(ServerRow r) {
         if (!Features.on(Features.SERVER_SHOPS, Features.SS_STOCK_LIMITS)) return Integer.MAX_VALUE;
-        return Math.max(0, r.wanted);
+        return r.wantedLeft();
     }
 
     private static List<ShopPosition> positions(ServerShop s) {

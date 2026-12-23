@@ -105,9 +105,9 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
             info = Icons.named(Items.PAPER, Msg.menu("shop_menu.in_shop", "shop", inShop, "vault", inVault));
             info.setCount(Math.max(1, Math.min(64, inShop)));
             if (shop.vault != null) tips.add(Msg.menu("shop_menu.restock_below", "count", ShopConfig.RESTOCK_BELOW.get()));
-            if (showSell) tips.add(Msg.menu("menu.wanted", "count", r.wanted));
+            if (showSell) tips.add(Msg.menu("menu.wanted", "count", wantedText(r)));
         } else {
-            info = Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", r.wanted));
+            info = Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wantedText(r)));
             if (level != null) {
                 tips.add(Msg.menu("shop_menu.in_shop", "shop", ShopStock.countShop(level, shop, r),
                         "vault", ShopStock.countVault(level, shop, r)));
@@ -147,6 +147,10 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, r.key, p.getUUID());
             refresh();
         }));
+    }
+
+    private static Component wantedText(ShopRow r) {
+        return r.unlimitedWanted() ? Msg.menu("menu.unlimited") : Component.literal(String.valueOf(Math.max(0, r.wanted)));
     }
 
     private static ItemStack priceSlot(Economy e, Optional<Currency> cur, BigInteger price, String labelKey) {

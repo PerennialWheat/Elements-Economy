@@ -229,7 +229,7 @@ public final class ShopDisplays {
         for (ShopRow r : s.rows.values()) {
             if (!r.listed()) continue;
             boolean buyOk = r.buyListed() && ShopStock.available(level, s, r) >= r.per;
-            boolean sellOk = r.sellListed() && Math.max(0, r.wanted) >= r.per && canPay(s, r)
+            boolean sellOk = r.sellListed() && r.wantedLeft() >= r.per && canPay(s, r)
                     && ShopStock.roomForSold(level, s, r, r.per) >= r.per;
             if (buyOk || sellOk) out.add(r);
         }

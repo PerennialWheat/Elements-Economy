@@ -80,11 +80,13 @@ public final class PricingMenu extends Menu {
         }
 
         if (row.hasSellPrice() || shop.effectiveType().hasSellSide()) {
-            set(14, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", row.wanted),
+            Component wanted = row.unlimitedWanted() ? Msg.menu("menu.unlimited")
+                    : Component.literal(String.valueOf(Math.max(0, row.wanted)));
+            set(14, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wanted),
                     List.of(Msg.menu("shop_menu.wanted_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                     ask(p, Msg.menu("shop_menu.enter_wanted"), (who, text) -> {
-                        Integer n = number(text);
-                        if (n == null || n < 0) {
+                        Integer n = wantedNumber(text);
+                        if (n == null) {
                             Msg.send(who, "general.bad_amount", "input", text);
                             return;
                         }
@@ -176,5 +178,12 @@ public final class PricingMenu extends Menu {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private static Integer wantedNumber(String text) {
+        String t = text.trim();
+        if (t.equals("-") || t.equalsIgnoreCase("unlimited") || t.equals("-1")) return ShopRow.UNLIMITED;
+        Integer n = number(t);
+        return n == null || n < 0 ? null : n;
     }
 }

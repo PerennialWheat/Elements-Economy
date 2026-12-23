@@ -696,9 +696,9 @@ daily_hint = "&70 = no limit"
 # Anvil prompt for daily limit.
 enter_daily = "Max per player per day"
 # Wanted hint.
-wanted_hint = "&7How many more the shop will buy"
+wanted_hint = "&7How many more the shop will buy, or - for unlimited"
 # Anvil prompt for wanted.
-enter_wanted = "How many to buy"
+enter_wanted = "How many to buy (- = unlimited)"
 # Back button.
 back = "&eBack"
 # Remove row button.
