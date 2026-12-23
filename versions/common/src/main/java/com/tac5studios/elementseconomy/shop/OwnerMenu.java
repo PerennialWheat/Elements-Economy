@@ -149,8 +149,8 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         }));
     }
 
-    private static Component wantedText(ShopRow r) {
-        return r.unlimitedWanted() ? Msg.menu("menu.unlimited") : Component.literal(String.valueOf(Math.max(0, r.wanted)));
+    private static String wantedText(ShopRow r) {
+        return r.unlimitedWanted() ? Msg.raw("menu.unlimited") : String.valueOf(Math.max(0, r.wanted));
     }
 
     private static ItemStack priceSlot(Economy e, Optional<Currency> cur, BigInteger price, String labelKey) {
