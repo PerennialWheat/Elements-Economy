@@ -123,6 +123,15 @@ public final class ShopCommands {
     private static int toggleShop(CommandContext<CommandSourceStack> c, String what, boolean value) {
         ServerPlayer p = player(c);
         if (p == null) return 0;
+        com.tac5studios.elementsvault.shop.ShopToggleHandler handler = ShopSettingsImpl.toggleHandler();
+        if (handler != null) {
+            switch (what) {
+                case "preview" -> handler.preview(p, value);
+                case "visibility" -> handler.visibility(p, value);
+                default -> handler.hologram(p, value);
+            }
+            return 1;
+        }
         ShopSettingsImpl settings = new ShopSettingsImpl();
         if ("preview".equals(what)) {
             settings.setPreviewEnabled(p.getUUID(), value);

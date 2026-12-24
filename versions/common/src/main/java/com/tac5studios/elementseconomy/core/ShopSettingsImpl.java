@@ -10,18 +10,51 @@ import com.tac5studios.elementseconomy.shop.ShopDisplays;
 import com.tac5studios.elementseconomy.shop.Shops;
 import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.Storage;
+import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import com.tac5studios.elementsvault.shop.ShopSettings;
 import com.tac5studios.elementsvault.shop.ShopSource;
+import com.tac5studios.elementsvault.shop.ShopToggleHandler;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Stores shop display switches and per-player preview preferences. */
 public final class ShopSettingsImpl implements ShopSettings {
+
+    private static volatile PreviewPreferenceStore previewStore;
+    private static volatile ShopToggleHandler toggleHandler;
+    private static volatile Double previewScaleOverride;
+    private static volatile Boolean previewDefaultVisibleOverride;
+    private static final ConcurrentHashMap<UUID, Optional<Boolean>> PREVIEW_CACHE = new ConcurrentHashMap<>();
+
+    @Override
+    public void setPreviewPreferenceStore(@Nullable PreviewPreferenceStore store) {
+        previewStore = store;
+        PREVIEW_CACHE.clear();
+    }
+
+    @Override
+    public void setDisplayDefaults(double previewScale, boolean previewDefaultVisible) {
+        previewScaleOverride = previewScale;
+        previewDefaultVisibleOverride = previewDefaultVisible;
+    }
+
+    @Override
+    public void setToggleHandler(@Nullable ShopToggleHandler handler) {
+        toggleHandler = handler;
+    }
+
+    @Nullable
+    public static ShopToggleHandler toggleHandler() {
+        return toggleHandler;
+    }
 
     @Override
     public boolean setVisible(ShopSource source, String shopId, boolean visible) {
@@ -70,7 +103,21 @@ public final class ShopSettingsImpl implements ShopSettings {
 
     @Override
     public boolean previewEnabled(UUID player, boolean defaultVisible) {
-        if (player == null || !Storage.running()) return defaultVisible;
+        if (player == null) return defaultVisible;
+        PreviewPreferenceStore store = previewStore;
+        if (store != null) {
+            Optional<Boolean> cached = PREVIEW_CACHE.get(player);
+            if (cached != null) return cached.orElse(defaultVisible);
+            try {
+                Boolean stored = store.get(player);
+                PREVIEW_CACHE.put(player, Optional.ofNullable(stored));
+                return stored == null ? defaultVisible : stored;
+            } catch (RuntimeException ex) {
+                ElementsEconomy.LOGGER.warn("[Economy] Preview preference lookup failed for {}: {}", player, ex.toString());
+                return defaultVisible;
+            }
+        }
+        if (!Storage.running()) return defaultVisible;
         try {
             JsonObject o = Storage.get().get(Collections.SHOP_PREVIEW_PREFS, player.toString(), JsonObject.class);
             return o == null || !o.has("visible") ? defaultVisible : o.get("visible").getAsBoolean();
@@ -102,17 +149,34 @@ public final class ShopSettingsImpl implements ShopSettings {
 
     @Override
     public void setPreviewEnabled(UUID player, boolean visible) {
-        if (player == null || !Storage.running()) return;
-        JsonObject o = new JsonObject();
-        o.addProperty("visible", visible);
-        Storage.get().put(Collections.SHOP_PREVIEW_PREFS, player.toString(), o);
+        if (player == null) return;
+        PreviewPreferenceStore store = previewStore;
+        if (store != null) {
+            try {
+                store.set(player, visible);
+                PREVIEW_CACHE.put(player, Optional.of(visible));
+            } catch (RuntimeException ex) {
+                ElementsEconomy.LOGGER.warn("[Economy] Preview preference save failed for {}: {}", player, ex.toString());
+            }
+        } else {
+            if (!Storage.running()) return;
+            JsonObject o = new JsonObject();
+            o.addProperty("visible", visible);
+            Storage.get().put(Collections.SHOP_PREVIEW_PREFS, player.toString(), o);
+        }
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         ServerPlayer online = server == null ? null : server.getPlayerList().getPlayer(player);
         if (online != null) ShopDisplays.applyPreference(online, visible);
     }
 
+    public static double previewScale() {
+        Double override = previewScaleOverride;
+        return override != null ? override : ShopConfig.ITEM_SCALE.get();
+    }
+
     static boolean defaultPreviewVisible() {
-        return ShopConfig.PREVIEW_DEFAULT_VISIBLE.get();
+        Boolean override = previewDefaultVisibleOverride;
+        return override != null ? override : ShopConfig.PREVIEW_DEFAULT_VISIBLE.get();
     }
 
     /** True when this player has turned floating shop displays off. */

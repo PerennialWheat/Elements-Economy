@@ -91,14 +91,14 @@ public final class ShopDisplays {
 
         for (Shop s : Shops.all()) {
             ServerLevel level = server.getLevel(s.dimension);
-            if (level == null || !level.isLoaded(s.pos()) || !(showItem || showSign) || !s.hologram) {
+            if (level == null || !level.isLoaded(s.pos()) || !(showItem || showSign)) {
                 Front f = FRONTS.remove(s.id);
                 if (f != null) discard(f);
                 continue;
             }
             Front f = FRONTS.computeIfAbsent(s.id, k -> new Front());
             try {
-                update(level, s, f, showItem, showSign);
+                update(level, s, f, showItem && s.hologram, showSign);
             } catch (RuntimeException ex) {
                 ElementsEconomy.LOGGER.warn("[Economy] Shop display for {} failed: {}", s.id, ex.toString());
             }
@@ -108,12 +108,11 @@ public final class ShopDisplays {
         }
     }
 
-    /** Hide all shop displays from one player (their preview preference is off). */
+    /** Hide all floating item displays from one player (their preview preference is off). */
     public static void hideFor(ServerPlayer player) {
         List<Integer> ids = new ArrayList<>();
         for (Front f : FRONTS.values()) {
             if (f.item != null && !f.item.isRemoved()) ids.add(f.item.getId());
-            if (f.sign != null && !f.sign.isRemoved()) ids.add(f.sign.getId());
         }
         if (ids.isEmpty()) return;
         int[] arr = new int[ids.size()];
@@ -121,13 +120,16 @@ public final class ShopDisplays {
         player.connection.send(new ClientboundRemoveEntitiesPacket(arr));
     }
 
-    /** Apply a player's preview switch now. Turning it on respawns the fronts so they see them. */
+    /** Apply a player's preview switch now. Turning it on respawns the floating items so they see them. */
     public static void applyPreference(ServerPlayer player, boolean visible) {
         if (!visible) {
             hideFor(player);
         } else {
-            for (Front f : FRONTS.values()) discard(f);
-            FRONTS.clear();
+            for (Front f : FRONTS.values()) {
+                if (f.item != null) f.item.discard();
+                f.item = null;
+                f.itemKey = "";
+            }
         }
     }
 
@@ -169,7 +171,7 @@ public final class ShopDisplays {
 
     private static void update(ServerLevel level, Shop s, Front f, boolean showItem, boolean showSign) {
         Vec3 top = top(s);
-        double itemScale = ShopConfig.ITEM_SCALE.get();
+        double itemScale = ShopSettingsImpl.previewScale();
         Status status = status(level, s);
 
         // Floating item

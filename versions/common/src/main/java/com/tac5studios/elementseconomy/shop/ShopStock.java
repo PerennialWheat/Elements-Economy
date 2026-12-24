@@ -43,7 +43,7 @@ public final class ShopStock {
             if (s.isEmpty()) continue;
             boolean seen = false;
             for (ItemStack t : out) {
-                if (ItemStack.isSameItemSameComponents(t, s)) {
+                if (ShopItems.same(t, s)) {
                     seen = true;
                     break;
                 }
@@ -58,7 +58,7 @@ public final class ShopStock {
         long n = 0;
         for (int i = 0; i < h.getSlots(); i++) {
             ItemStack s = h.getStackInSlot(i);
-            if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, type)) n += s.getCount();
+            if (!s.isEmpty() && ShopItems.same(s, type)) n += s.getCount();
         }
         return (int) Math.min(Integer.MAX_VALUE, n);
     }
@@ -70,7 +70,7 @@ public final class ShopStock {
         int left = n;
         for (int i = 0; i < h.getSlots() && left > 0; i++) {
             ItemStack s = h.getStackInSlot(i);
-            if (s.isEmpty() || !ItemStack.isSameItemSameComponents(s, type)) continue;
+            if (s.isEmpty() || !ShopItems.same(s, type)) continue;
             ItemStack got = h.extractItem(i, Math.min(left, s.getCount()), false);
             if (!got.isEmpty()) {
                 out.add(got);

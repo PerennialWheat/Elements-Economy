@@ -54,6 +54,21 @@ final class ApiFacade implements EconomyService {
                 public boolean setOwner(com.tac5studios.elementsvault.shop.ShopSource source, String shopId, UUID owner, String ownerName) {
                     return write() && settings.setOwner(source, shopId, owner, ownerName);
                 }
+
+                @Override
+                public void setPreviewPreferenceStore(com.tac5studios.elementsvault.shop.ShopSettings.PreviewPreferenceStore store) {
+                    settings.setPreviewPreferenceStore(store);
+                }
+
+                @Override
+                public void setDisplayDefaults(double previewScale, boolean previewDefaultVisible) {
+                    settings.setDisplayDefaults(previewScale, previewDefaultVisible);
+                }
+
+                @Override
+                public void setToggleHandler(com.tac5studios.elementsvault.shop.ShopToggleHandler handler) {
+                    settings.setToggleHandler(handler);
+                }
             };
 
     ApiFacade(Economy eco) {
@@ -208,6 +223,16 @@ final class ApiFacade implements EconomyService {
     @Override
     public Optional<com.tac5studios.elementsvault.shop.ShopSettings> shopSettings() {
         return read() || write() ? Optional.of(shopSettings) : Optional.empty();
+    }
+
+    @Override
+    public boolean allowFreePrices() {
+        return Features.on(Features.ALLOW_FREE_PRICES);
+    }
+
+    @Override
+    public boolean sameItem(ItemStack one, ItemStack two) {
+        return com.tac5studios.elementseconomy.shop.ShopItems.same(one, two);
     }
 
     @Override

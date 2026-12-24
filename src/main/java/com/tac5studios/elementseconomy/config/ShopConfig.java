@@ -28,6 +28,8 @@ public final class ShopConfig {
     public static final ModConfigSpec.IntValue RESTOCK_BELOW;
     public static final ModConfigSpec.IntValue RESTOCK_SECONDS;
 
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_ITEM_ATTRIBUTES;
+
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
@@ -47,7 +49,7 @@ public final class ShopConfig {
         b.comment("The item and sign floating above each shop.").push("display");
         DISPLAY_CYCLE = b.comment("Seconds each item shows before the next one, when a shop has several.")
                 .defineInRange("cycle_seconds", 3, 1, 60);
-        ITEM_SCALE = b.comment("Size of the floating item. 1 = a dropped item's size.").defineInRange("item_scale", 0.5, 0.1, 2.0);
+        ITEM_SCALE = b.comment("Size of the floating item. 1 = a dropped item's size.").defineInRange("item_scale", 0.5, 0.1, 4.0);
         SIGN_SCALE = b.comment("Size of the sign text. 1 = name tag size.").defineInRange("sign_scale", 0.5, 0.1, 2.0);
         SIGN_NAME = b.comment("Show the shop's name on the sign.").define("sign_shows_name", true);
         SIGN_BACKGROUND = b.comment("Dark background behind the sign text.").define("sign_background", true);
@@ -58,6 +60,14 @@ public final class ShopConfig {
         VAULT_RANGE = b.comment("Furthest a linked shop can be from its vault, in blocks.").defineInRange("vault_range", 64, 4, 512);
         RESTOCK_BELOW = b.comment("Refill a shop item when it has fewer than this many.").defineInRange("restock_below", 16, 1, 6400);
         RESTOCK_SECONDS = b.comment("Seconds between restock checks.").defineInRange("restock_seconds", 10, 1, 3600);
+        b.pop();
+
+        b.comment("Which item components are ignored when deciding whether two items are the same for shop trading.").push("items");
+        EXCLUDED_ITEM_ATTRIBUTES = b.comment(
+                "Component ids to ignore when comparing items, e.g. \"minecraft:repair_cost\" or \"repair-cost\".",
+                "List repair_cost to let anvil-combined items trade as their plain equivalents.")
+                .defineListAllowEmpty("excluded_item_attributes", List.of(), () -> "minecraft:repair_cost",
+                        o -> o instanceof String);
         b.pop();
 
         SPEC = b.build();
