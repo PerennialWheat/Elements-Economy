@@ -5,6 +5,7 @@ import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.integration.NexusHook;
 import com.tac5studios.elementseconomy.messages.Msg;
+import com.tac5studios.elementseconomy.shop.ShopEvents;
 import com.tac5studios.elementseconomy.shop.ShopSaleMath;
 import com.tac5studios.elementseconomy.shop.ShopStock;
 import com.tac5studios.elementseconomy.shop.ShopTrade;
@@ -15,6 +16,7 @@ import com.tac5studios.elementsvault.Money;
 import com.tac5studios.elementsvault.Result;
 import com.tac5studios.elementsvault.event.ShopPurchaseEvent;
 import com.tac5studios.elementsvault.event.ShopSaleEvent;
+import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import com.tac5studios.elementsvault.shop.ShopPosition;
 import com.tac5studios.elementsvault.shop.ShopSale;
 import com.tac5studios.elementsvault.shop.ShopSaleHandler;
@@ -253,6 +255,7 @@ public final class ServerShopTrade {
                 NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, true));
             }
             firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
+            ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
             return true;
         }
 
@@ -344,6 +347,7 @@ public final class ServerShopTrade {
             NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, false));
         }
         firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
+        ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
         return true;
     }
 }

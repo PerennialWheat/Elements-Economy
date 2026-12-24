@@ -10,6 +10,7 @@ import com.tac5studios.elementsvault.Money;
 import com.tac5studios.elementsvault.Result;
 import com.tac5studios.elementsvault.event.ShopPurchaseEvent;
 import com.tac5studios.elementsvault.event.ShopSaleEvent;
+import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import com.tac5studios.elementsvault.shop.ShopPosition;
 import com.tac5studios.elementsvault.shop.ShopSale;
 import com.tac5studios.elementsvault.shop.ShopSaleHandler;
@@ -237,6 +238,7 @@ public final class ShopTrade {
             }
             firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
             afterBuy(p, level, s, r, itemName);
+            ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
             return true;
         }
 
@@ -273,6 +275,7 @@ public final class ShopTrade {
         }
         firePost(null, sale, receipt(sale, cur.get(), null, postStock, null));
         afterBuy(p, level, s, r, itemName);
+        ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
         return true;
     }
 
@@ -427,6 +430,7 @@ public final class ShopTrade {
                 NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.owner, s.id, r.item, fill, offer, false));
             }
             firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
+            ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
             return true;
         }
 
@@ -461,6 +465,7 @@ public final class ShopTrade {
             NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.owner, s.id, r.item, fill, offer, false));
         }
         firePost(null, sale, receipt(sale, cur.get(), null, postStock, null));
+        ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
         return true;
     }
 

@@ -6,6 +6,7 @@ import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.config.ShopConfig;
 import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.Storage;
+import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -118,19 +119,21 @@ public final class StockVaults {
         if (s.vault == null || !Features.on(Features.STOCK_VAULTS)) return;
         ServerLevel level = server.getLevel(s.dimension);
         if (level == null || !level.isLoaded(s.pos()) || !level.isLoaded(s.vault)) return;
+        boolean changed = false;
         if (s.effectiveType() == ShopType.SELL) {
             for (ShopRow r : s.rows.values()) {
-                if (r.item != null) ShopStock.moveShopToVault(level, s, r);
+                if (r.item != null && ShopStock.moveShopToVault(level, s, r) > 0) changed = true;
             }
-            return;
+        } else {
+            int below = ShopConfig.RESTOCK_BELOW.get();
+            for (ShopRow r : s.rows.values()) {
+                if (!r.buyListed()) continue;
+                int inShop = ShopStock.countShop(level, s, r);
+                if (inShop >= below) continue;
+                if (ShopStock.moveVaultToShop(level, s, r, Integer.MAX_VALUE) > 0) changed = true;
+            }
         }
-        int below = ShopConfig.RESTOCK_BELOW.get();
-        for (ShopRow r : s.rows.values()) {
-            if (!r.buyListed()) continue;
-            int inShop = ShopStock.countShop(level, s, r);
-            if (inShop >= below) continue;
-            ShopStock.moveVaultToShop(level, s, r, Integer.MAX_VALUE);
-        }
+        if (changed) ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, null, null);
     }
 
     static ResourceKey<Level> dim(String location) {

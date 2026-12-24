@@ -3,9 +3,11 @@ package com.tac5studios.elementseconomy.servershop;
 import com.google.gson.JsonObject;
 import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementseconomy.config.Features;
+import com.tac5studios.elementseconomy.shop.ShopEvents;
 import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.ItemData;
 import com.tac5studios.elementseconomy.storage.Storage;
+import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -79,7 +81,10 @@ public final class ServerShops {
                 r.lastRefill = now;
                 changed = true;
             }
-            if (changed) save(s);
+            if (changed) {
+                save(s);
+                ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, null, null);
+            }
         }
     }
 
