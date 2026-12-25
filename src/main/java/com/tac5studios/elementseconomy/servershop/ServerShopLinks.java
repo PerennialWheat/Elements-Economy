@@ -63,7 +63,10 @@ public final class ServerShopLinks {
             e.setCanceled(true);
             return;
         }
-        ServerShops.unlink(s, key);
+        if (ServerShops.unlink(s, key)) {
+            com.tac5studios.elementseconomy.shop.ShopEvents.updated(s,
+                    com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.LINK_CHANGED, null, p.getUUID());
+        }
         Msg.send(p, "servershop.unlinked", "name", s.name);
     }
 

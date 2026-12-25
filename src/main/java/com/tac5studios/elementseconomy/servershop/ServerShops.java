@@ -155,7 +155,9 @@ public final class ServerShops {
 
     public static void link(ServerShop s, ServerShop.Link link) {
         ServerShop old = byLink(link.target());
-        if (old != null) unlink(old, link.target());
+        if (old != null && unlink(old, link.target()) && old != s) {
+            ShopEvents.updated(old, ShopUpdatedEvent.Change.LINK_CHANGED, null, null);
+        }
         s.links.add(link);
         BY_LINK.put(link.target(), s.id);
         save(s);

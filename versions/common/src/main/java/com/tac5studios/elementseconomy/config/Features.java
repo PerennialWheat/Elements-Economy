@@ -265,7 +265,7 @@ public final class Features {
         OVERLAP_GUARD = sw(b, "enabled", true, "Turn the overlap guard on or off. (restart)");
         OVERLAP_BRIDGE_FOUND = sw(b, "bridge_found_shops", true, "Connect found shop mods to the server currency.");
         OVERLAP_FORCE_ON = b.comment("Built-in features to keep on even when another mod does the same job.",
-                        "Names: player_shops, server_shops, auction_house, economy_commands.")
+                        "Names: player_shops, server_shops, auction_house, economy_commands, treasury_commands.")
                 .defineListAllowEmpty("force_on", List.of(), () -> "", o -> o instanceof String);
         b.pop();
 

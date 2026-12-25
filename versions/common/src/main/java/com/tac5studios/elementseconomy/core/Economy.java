@@ -503,6 +503,8 @@ public final class Economy implements EconomyService {
             if (!b.canDeposit(to, m.amount())) {
                 return Result.fail(Result.Reason.OFFLINE_NOT_SUPPORTED, m, Component.literal("Player must be online"));
             }
+            var atomic = b.transferAtomic(from, to, m.amount(), cause);
+            if (atomic.isPresent()) return atomic.get();
             Result out = b.withdraw(from, m.amount(), cause);
             if (!out.success()) return out;
             Result in = b.deposit(to, m.amount(), cause);
