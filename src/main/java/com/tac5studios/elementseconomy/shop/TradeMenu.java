@@ -68,7 +68,7 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         //noinspection resource - the player's world is not ours to close
         return player.level().dimension().equals(shop.dimension)
                 && player.blockPosition().distSqr(shop.pos()) <= (double) d * d
-                && Shops.get(shop.id) != null;
+                && Shops.get(shop.id) == shop;
     }
 
     @Override
@@ -238,11 +238,17 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         }
         t8.add(Msg.menu("menu.click_confirm"));
         if (tips) Icons.addLore(act, t8);
+        boolean admin = shop.admin;
+        var ownerId = shop.owner;
         ShopTrade.Quote seen = ShopTrade.Quote.of(r, side); // the price shown above, checked again on Yes
         set(row, 7, Button.of(act, (p, c) -> {
             if (!possible) return;
             ItemStack preview = r.item.copyWithCount(Math.max(1, Math.min(64, items)));
             ConfirmMenu.ask(p, preview, t8.subList(0, t8.size() - 1), who -> {
+                if (!near(who, shop) || admin != shop.admin || !ownerId.equals(shop.owner)) {
+                    Msg.send(who, "shop.price_changed");
+                    return;
+                }
                 if (side == ShopType.BUY) ShopTrade.buy(who, shop, r, bundles, seen);
                 else ShopTrade.sell(who, shop, r, bundles, seen);
                 open(who);

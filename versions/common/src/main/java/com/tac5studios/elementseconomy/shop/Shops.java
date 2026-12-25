@@ -153,6 +153,7 @@ public final class Shops {
 
     /** Save after any change. Rows keep their original item data. */
     public static void save(Shop s) {
+        if (BY_ID.get(s.id) != s) return; // stale menu after reload or removal
         for (ShopRow r : s.rows.values()) {
             if (r.item != null && registries != null) r.itemJson = ItemData.write(r.item, registries);
         }

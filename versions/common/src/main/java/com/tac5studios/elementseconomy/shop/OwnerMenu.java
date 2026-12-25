@@ -192,7 +192,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         // Till controls only make sense when Elements itself holds the money. With an external sale
         // handler (e.g. Treasury) payouts come from the shop account, and admin shops use the server
         // account flow, so show an account-payments note instead of a misleading till.
-        boolean useTill = !shop.admin && (e == null || !e.hasSaleHandler());
+        boolean useTill = ShopTrade.usesTill(shop, e);
         ShopType navType = shop.effectiveType();
         if (useTill) {
             List<Component> tillLines = new ArrayList<>();

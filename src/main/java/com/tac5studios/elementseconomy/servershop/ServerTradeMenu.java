@@ -98,7 +98,8 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         if (eco == null || cur.isEmpty()) return;
         boolean tips = Features.on(Features.UI_TOOLTIPS);
         int bundles = bundles(e);
-        int items = bundles * r.per;
+        int per = r.per;
+        int items = bundles * per;
         Money each = cur.get().of(ServerShopTrade.price(r, viewer.getUUID(), side));
         Money total = bundles > 0 ? each.multiply(bundles) : cur.get().zero();
         Money balance = eco.spendable(viewer.getUUID(), cur.get());
@@ -189,6 +190,11 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         set(row, 7, Button.of(act, (p, c) -> {
             if (!possible) return;
             ConfirmMenu.ask(p, r.item.copyWithCount(Math.max(1, Math.min(64, items))), t8.subList(0, t8.size() - 1), who -> {
+                if (per != r.per || !each.amount().equals(ServerShopTrade.price(r, who.getUUID(), side))
+                        || ServerShopTrade.currency(r).filter(cu -> cu.id().equals(each.currency().id())).isEmpty()) {
+                    Msg.send(who, "shop.price_changed");
+                    return;
+                }
                 ServerShopTrade.trade(who, shop, r, bundles, side);
                 open(who);
             }, this::open);

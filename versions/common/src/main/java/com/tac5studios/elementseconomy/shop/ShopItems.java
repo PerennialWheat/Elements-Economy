@@ -28,14 +28,15 @@ public final class ShopItems {
         if (one == null || two == null) return one == two;
         if (one.isEmpty() || two.isEmpty()) return one.isEmpty() && two.isEmpty();
         if (!one.is(two.getItem())) return false;
+        if (ItemStack.isSameItemSameComponents(one, two)) return true;
         Set<ResourceLocation> excluded = excluded();
-        if (excluded.isEmpty()) return ItemStack.isSameItemSameComponents(one, two);
+        if (excluded.isEmpty()) return false;
         return ItemStack.isSameItemSameComponents(strip(one, excluded), strip(two, excluded));
     }
 
     private static ItemStack strip(ItemStack stack, Set<ResourceLocation> excluded) {
         ItemStack copy = stack.copyWithCount(1);
-        for (DataComponentType<?> type : BuiltInRegistries.DATA_COMPONENT_TYPE) {
+        for (DataComponentType<?> type : stack.getComponents().keySet()) {
             ResourceLocation id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
             if (id != null && excluded.contains(id)) copy.remove(type);
         }

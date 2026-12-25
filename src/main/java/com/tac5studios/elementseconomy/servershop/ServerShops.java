@@ -155,6 +155,7 @@ public final class ServerShops {
     }
 
     public static void save(ServerShop s) {
+        if (BY_ID.get(s.id) != s) return; // stale menu after reload or removal
         for (ServerRow r : s.rows.values()) {
             if (r.item != null && registries != null) r.itemJson = ItemData.write(r.item, registries);
         }

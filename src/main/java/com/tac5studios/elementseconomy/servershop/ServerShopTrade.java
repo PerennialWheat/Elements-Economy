@@ -166,13 +166,17 @@ public final class ServerShopTrade {
     /** Trade with one side of a server shop row. */
     public static boolean trade(ServerPlayer p, ServerShop s, ServerRow r, int bundles, ShopType side) {
         if (side == ShopType.BOTH) return false;
+        if (ServerShops.get(s.id) != s || s.rows.get(r.key) != r) {
+            Msg.send(p, "shop.price_changed");
+            return false;
+        }
         Economy e = Economy.get();
         Optional<Currency> cur = currency(r);
         if (!s.open) {
             Msg.send(p, "shop.closed", "shop", s.name);
             return false;
         }
-        if (e == null || cur.isEmpty() || bundles <= 0) {
+        if (e == null || cur.isEmpty() || bundles <= 0 || r.per <= 0 || bundles > Integer.MAX_VALUE / r.per) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
@@ -180,6 +184,10 @@ public final class ServerShopTrade {
         int requested = bundles * r.per;
         boolean partial = Features.on(Features.PARTIAL_FILL);
         BigInteger pricePerBundle = price(r, p.getUUID(), side);
+        if (pricePerBundle == null || pricePerBundle.signum() < 0) {
+            Msg.send(p, "general.currency_unavailable");
+            return false;
+        }
         IItemHandler inv = ShopTrade.inventory(p);
         Cause cause = Cause.shop("server:" + s.id, p.getUUID());
 

@@ -115,7 +115,7 @@ public final class ShopStock {
                     int put = Math.min(limit, need);
                     slots[i] = c.copyWithCount(put);
                     need -= put;
-                } else if (ShopItems.same(slots[i], c)) {
+                } else if (ItemStack.isSameItemSameComponents(slots[i], c)) {
                     int put = Math.min(limit - slots[i].getCount(), need);
                     if (put > 0) {
                         slots[i].grow(put);
@@ -155,7 +155,7 @@ public final class ShopStock {
     public static int available(Level level, Shop s, ShopRow r) {
         if (s.admin) return Integer.MAX_VALUE;
         int n = countShop(level, s, r);
-        if (Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) n += countVault(level, s, r);
+        if (Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) n += Math.min(Integer.MAX_VALUE - n, countVault(level, s, r));
         return n;
     }
 
@@ -196,6 +196,55 @@ public final class ShopStock {
         for (ItemStack st : out) got += st.getCount();
         if (got < n) out.addAll(extract(vault(level, s), r.item, n - got));
         return out;
+    }
+
+    static void restoreStock(Level level, Shop s, List<ItemStack> stacks) {
+        for (ItemStack stack : stacks) {
+            ItemStack left = storeSold(level, s, stack);
+            if (!left.isEmpty()) {
+                BlockPos pos = s.pos();
+                net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, left);
+            }
+        }
+    }
+
+    /** Stage the actual stacks before payment. Only undo slots touched by this trade. */
+    static final class Deposit {
+        private record Entry(IItemHandler inventory, int slot, ItemStack stack) {}
+        private final List<Entry> entries = new ArrayList<>();
+
+        boolean store(Level level, Shop s, List<ItemStack> remaining) {
+            IItemHandler container = shop(level, s);
+            IItemHandler overflow = Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES) ? vault(level, s) : null;
+            for (int i = 0; i < remaining.size(); i++) {
+                ItemStack left = stage(container, remaining.get(i));
+                if (!left.isEmpty()) left = stage(overflow, left);
+                remaining.set(i, left);
+                if (!left.isEmpty()) return false;
+            }
+            return true;
+        }
+
+        private ItemStack stage(@Nullable IItemHandler inventory, ItemStack left) {
+            if (inventory == null) return left;
+            for (int slot = 0; slot < inventory.getSlots() && !left.isEmpty(); slot++) {
+                ItemStack rest = inventory.insertItem(slot, left, false);
+                int added = left.getCount() - rest.getCount();
+                if (added > 0) entries.add(new Entry(inventory, slot, left.copyWithCount(added)));
+                left = rest;
+            }
+            return left;
+        }
+
+        List<ItemStack> rollback(List<ItemStack> remaining) {
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                Entry entry = entries.get(i);
+                if (ItemStack.isSameItemSameComponents(entry.inventory.getStackInSlot(entry.slot), entry.stack)) {
+                    remaining.add(entry.inventory.extractItem(entry.slot, entry.stack.getCount(), false));
+                }
+            }
+            return remaining;
+        }
     }
 
     /** SELL: move items the shop bought into the vault, keeping the shop free for more. */

@@ -115,6 +115,8 @@ public final class AdminCommands {
         if (e != null) e.reload();
         for (Shop s : Shops.all()) ShopDisplays.touch(s.id); // signs pick up new messages and prices
         CurrencyDetector.askAllAdmins(server); // only asks while no currency is picked
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                new com.tac5studios.elementsvault.event.ShopRegistryReloadedEvent());
         Msg.sendLogged(src, "admin.reloaded");
         ElementsEconomy.LOGGER.info("[Economy] Reloaded.");
         return 1;
