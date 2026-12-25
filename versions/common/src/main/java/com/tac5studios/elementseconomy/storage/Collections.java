@@ -27,6 +27,10 @@ public final class Collections {
     /** Server shops (staff only). Key: shop id. Value: name, type, items, prices, stock limits, rank prices. */
     public static final String SERVER_SHOPS = "server_shops";
 
+    static boolean isShopData(String name) {
+        return PLAYER_SHOPS.equals(name) || SERVER_SHOPS.equals(name);
+    }
+
     /** Auction listings. Key: listing id. Value: seller, item, price, bids, end time. */
     public static final String LISTINGS = "listings";
 

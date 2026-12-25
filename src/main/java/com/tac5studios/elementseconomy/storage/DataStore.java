@@ -28,6 +28,13 @@ public class DataStore {
     public static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private final StorageBackend backend;
+    private volatile Set<String> listed = Set.of();
+
+    /** A missing file is ambiguous. A successful SQL query may legitimately return zero rows. */
+    public boolean snapshotComplete(String collection) {
+        Col c = col(collection);
+        return !c.failed && c.loaded && (backend instanceof SqlBackend || listed.contains(collection));
+    }
     private final Map<String, Col> cols = new ConcurrentHashMap<>();
     private final ExecutorService saver = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Economy-Saver");
@@ -42,6 +49,7 @@ public class DataStore {
         final Set<String> removed = new HashSet<>();
         /** Loading failed: never save this collection this run, so the stored data isn't overwritten. */
         volatile boolean failed;
+        volatile boolean loaded;
     }
 
     public DataStore(StorageBackend backend) {
@@ -185,14 +193,18 @@ public class DataStore {
      * picked up. In-game changes that are not saved yet win over the stored copy. Returns how many entries changed.
      */
     public int reload() {
+        boolean savesComplete = true;
         try {
             saver.submit(() -> { }).get(30, TimeUnit.SECONDS); // let saves already queued finish first
         } catch (Exception ex) {
+            savesComplete = false;
             ElementsEconomy.LOGGER.warn("[Economy] A save was still running when the data was read again.", ex);
         }
         Set<String> names = new HashSet<>(cols.keySet());
+        listed = Set.of();
         try {
-            names.addAll(backend.collections());
+            listed = Set.copyOf(backend.collections());
+            names.addAll(listed);
         } catch (Exception ex) {
             ElementsEconomy.LOGGER.error("[Economy] Could not list the stored data. Only the loaded collections are read again.", ex);
         }
@@ -200,6 +212,10 @@ public class DataStore {
         for (String name : names) {
             Map<String, JsonElement> next;
             try {
+                col(name).loaded = false;
+                // An absent shop file or an unfinished save cannot establish an empty registry.
+                if (Collections.isShopData(name) && (!savesComplete
+                        || (!(backend instanceof SqlBackend) && !listed.contains(name)))) continue;
                 next = new LinkedHashMap<>(backend.load(name));
             } catch (Exception ex) {
                 ElementsEconomy.LOGGER.error("[Economy] Could not read '{}' again. The data in memory is kept.", name, ex);
@@ -221,6 +237,7 @@ public class DataStore {
                 c.data.clear();
                 c.data.putAll(next);
                 c.failed = false;
+                c.loaded = true;
             }
         }
         return diff;
@@ -229,6 +246,7 @@ public class DataStore {
     /** Load every collection the backend already has. */
     public int loadAll() throws Exception {
         Set<String> names = backend.collections();
+        listed = Set.copyOf(names);
         for (String n : names) col(n);
         return names.size();
     }
@@ -238,6 +256,7 @@ public class DataStore {
             Col c = new Col();
             try {
                 c.data.putAll(backend.load(name));
+                c.loaded = true;
             } catch (Exception ex) {
                 c.failed = true;
                 ElementsEconomy.LOGGER.error("[Economy] Could not load '{}'. It will not be saved until the next restart, so the stored data is kept. Fix the file and restart.", name, ex);

@@ -42,6 +42,12 @@ import java.util.Optional;
 public final class ShopRegistryImpl implements ShopRegistry {
 
     @Override
+    public boolean snapshotComplete(ShopSource source) {
+        // Admin containers live in player storage but appear in the server registry.
+        return Shops.snapshotComplete() && (source == ShopSource.PLAYER || ServerShops.snapshotComplete());
+    }
+
+    @Override
     public List<ShopInfo> playerShops() {
         List<ShopInfo> out = new ArrayList<>();
         for (Shop s : Shops.all()) if (!s.admin) out.add(info(s));

@@ -58,12 +58,16 @@ public class JsonBackend implements StorageBackend {
         if (!Files.exists(file)) return out;
 
         String text = Files.readString(file, StandardCharsets.UTF_8);
-        if (text.isBlank()) return out;
+        if (text.isBlank()) {
+            if (Collections.isShopData(collection)) throw new IOException("Empty shop file: " + file);
+            return out;
+        }
 
         try {
             JsonObject root = JsonParser.parseString(text).getAsJsonObject();
             for (Map.Entry<String, JsonElement> e : root.entrySet()) out.put(e.getKey(), e.getValue());
         } catch (RuntimeException broken) {
+            if (Collections.isShopData(collection)) throw new IOException("Invalid shop file: " + file, broken);
             // Keep the broken file so nothing is lost, then start this collection empty.
             Path backup = folder.resolve(collection + ".json.broken-" + System.currentTimeMillis());
             Files.copy(file, backup);

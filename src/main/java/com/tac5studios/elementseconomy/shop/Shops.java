@@ -38,25 +38,38 @@ public final class Shops {
 
     private Shops() {}
 
+    private static volatile boolean complete;
+
+    public static boolean snapshotComplete() {
+        return complete;
+    }
+
     @SubscribeEvent
     public static void onStarted(ServerStartedEvent e) {
+        complete = false;
         BY_ID.clear();
         BY_POS.clear();
         registries = e.getServer().registryAccess();
         if (!Storage.running()) return;
+        boolean valid = Storage.get().snapshotComplete(Collections.PLAYER_SHOPS);
         int n = 0;
         for (String id : Storage.get().keys(Collections.PLAYER_SHOPS)) {
-            JsonObject o = Storage.get().get(Collections.PLAYER_SHOPS, id, JsonObject.class);
-            if (o == null) continue;
             try {
+                JsonObject o = Storage.get().get(Collections.PLAYER_SHOPS, id, JsonObject.class);
+                if (o == null) {
+                    valid = false;
+                    continue;
+                }
                 Shop s = Shop.fromJson(id, o);
                 for (ShopRow r : s.rows.values()) r.item = ItemData.read(r.itemJson, registries);
                 index(s);
                 n++;
             } catch (RuntimeException ex) {
+                valid = false;
                 ElementsEconomy.LOGGER.error("[Economy] Shop {} could not be loaded. Its data is kept.", id, ex);
             }
         }
+        complete = valid;
         if (n > 0) ElementsEconomy.LOGGER.info("[Economy] {} player shops loaded.", n);
         // Pipes and funnels in chunks that loaded before this point cached the plain container.
         // Make them ask again so they get the shop lock.
@@ -69,6 +82,7 @@ public final class Shops {
 
     @SubscribeEvent
     public static void onStopping(ServerStoppingEvent e) {
+        complete = false;
         BY_ID.clear();
         BY_POS.clear();
     }

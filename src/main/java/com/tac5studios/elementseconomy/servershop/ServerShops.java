@@ -38,27 +38,41 @@ public final class ServerShops {
 
     private ServerShops() {}
 
+    private static volatile boolean complete;
+
+    public static boolean snapshotComplete() {
+        return complete;
+    }
+
     @SubscribeEvent
     public static void onStarted(ServerStartedEvent e) {
+        complete = false;
         BY_ID.clear();
         BY_LINK.clear();
         registries = e.getServer().registryAccess();
         if (!Storage.running()) return;
+        boolean valid = Storage.get().snapshotComplete(Collections.SERVER_SHOPS);
         for (String id : Storage.get().keys(Collections.SERVER_SHOPS)) {
-            JsonObject o = Storage.get().get(Collections.SERVER_SHOPS, id, JsonObject.class);
-            if (o == null) continue;
             try {
+                JsonObject o = Storage.get().get(Collections.SERVER_SHOPS, id, JsonObject.class);
+                if (o == null) {
+                    valid = false;
+                    continue;
+                }
                 ServerShop s = ServerShop.fromJson(id, o);
                 for (ServerRow r : s.rows.values()) r.item = ItemData.read(r.itemJson, registries);
                 index(s);
             } catch (RuntimeException ex) {
+                valid = false;
                 ElementsEconomy.LOGGER.error("[Economy] Server shop {} could not be loaded. Its data is kept.", id, ex);
             }
         }
+        complete = valid;
     }
 
     @SubscribeEvent
     public static void onStopping(ServerStoppingEvent e) {
+        complete = false;
         BY_ID.clear();
         BY_LINK.clear();
     }

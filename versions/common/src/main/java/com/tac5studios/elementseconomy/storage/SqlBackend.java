@@ -64,6 +64,7 @@ public abstract class SqlBackend implements StorageBackend {
                     try {
                         out.put(key, JsonParser.parseString(rs.getString(2)));
                     } catch (RuntimeException bad) {
+                        if (Collections.isShopData(collection)) throw new SQLException("Unreadable shop " + key, bad);
                         ElementsEconomy.LOGGER.error("[Economy] Skipped unreadable entry '{}' in '{}'.", key, collection, bad);
                     }
                 }
