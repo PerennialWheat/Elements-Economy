@@ -12,7 +12,6 @@ base {
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
-    mavenLocal()      // Elements: Vault, published from the elements-vault folder
     mavenCentral()
 }
 

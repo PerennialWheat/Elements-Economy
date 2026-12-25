@@ -10,3 +10,10 @@ rootProject.name = 'elements_economy'
 
 // Builds the jars for Minecraft 1.21.3 and up (see versions/)
 includeBuild 'versions'
+
+// Resolve the Hibernia API from the sibling checkout, including unpublished changes.
+includeBuild(providers.gradleProperty('hibernia.vaultDir').getOrElse('../Elements-Vault')) {
+    dependencySubstitution {
+        substitute module('com.tac5studios:elements_vault') using project(':')
+    }
+}
