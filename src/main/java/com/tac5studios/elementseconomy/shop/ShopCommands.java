@@ -1,6 +1,7 @@
 package com.tac5studios.elementseconomy.shop;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -98,6 +99,11 @@ public final class ShopCommands {
         shop.then(Commands.literal("owner").requires(s -> Perm.has(s, Perm.SHOP_OTHERS))
                 .then(Commands.argument("target", StringArgumentType.greedyString()).executes(ShopCommands::ownerCmd)));
         any = true;
+        if (Perm.enabled(Perm.SHOP_ADMIN)) {
+            shop.then(Commands.literal("admin").requires(s -> Perm.has(s, Perm.SHOP_ADMIN))
+                    .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(ShopCommands::adminCmd)));
+            any = true;
+        }
         if (Perm.enabled(Perm.STOCK_VAULT_LINK)) {
             shop.then(Commands.literal("vault").requires(s -> Perm.has(s, Perm.STOCK_VAULT_LINK))
                     .then(Commands.literal("link").executes(ShopCommands::vaultLink))
@@ -284,34 +290,67 @@ public final class ShopCommands {
         return s != null && remove(p, s) ? 1 : 0;
     }
 
+    /** Staff: /shop admin <true|false> turns the container shop being looked at into an admin shop. */
+    private static int adminCmd(CommandContext<CommandSourceStack> c) {
+        ServerPlayer p = player(c);
+        if (p == null) return 0;
+        Shop s = myShop(p);
+        if (s == null) return 0;
+        boolean enabled = BoolArgumentType.getBool(c, "enabled");
+        if (s.admin == enabled) {
+            Msg.send(p, enabled ? "shop.admin_on" : "shop.admin_off");
+            return 1;
+        }
+        if (enabled && !drainTill(p, s)) return 0;
+        s.admin = enabled;
+        if (enabled) s.vault = null; // admin shops ignore containers and stock vaults
+        Shops.save(s);
+        ShopDisplays.touch(s.id);
+        ShopEvents.updated(s, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.ADMIN_CHANGED, null, p.getUUID());
+        Msg.send(p, enabled ? "shop.admin_on" : "shop.admin_off");
+        return 1;
+    }
+
+    /**
+     * Pays out any till balance to the shop owner. Returns false (after telling the actor) when
+     * the money cannot be paid out right now; the shop is saved so nothing is lost.
+     */
+    private static boolean drainTill(ServerPlayer actor, Shop s) {
+        if (s.till.isEmpty()) return true;
+        Economy e = Economy.get();
+        if (e == null) {
+            Msg.send(actor, "shop.till_not_empty");
+            return false;
+        }
+        for (Map.Entry<String, BigInteger> t : new ArrayList<>(s.till.entrySet())) {
+            ResourceLocation id = ResourceLocation.tryParse(t.getKey());
+            Optional<Currency> cur = id == null ? Optional.empty() : e.currency(id);
+            if (cur.isEmpty()) continue;
+            BigInteger pay = Economy.payable(cur.get(), t.getValue());
+            if (pay.signum() > 0) {
+                Result r = e.deposit(s.owner, cur.get().of(pay), Cause.shop(s.id, actor.getUUID()).withReason("shop removed"));
+                if (!r.success()) {
+                    Shops.save(s);
+                    Msg.send(actor, "shop.till_not_empty");
+                    return false;
+                }
+            }
+            BigInteger dust = t.getValue().subtract(pay);
+            if (dust.signum() > 0) {
+                // Smaller than any coin (left by a currency switch): it can't be paid, so it goes with the shop.
+                com.tac5studios.elementseconomy.storage.TransactionLog.add("SHOP_DUST", s.id + " " + dust + " (" + t.getKey() + ")");
+            }
+            s.addTill(t.getKey(), t.getValue().negate());
+        }
+        return true;
+    }
+
     /**
      * Removes a shop. Money left in the till goes to the owner first; if it can't be paid
      * (owner offline with a coin currency), the shop stays so nothing is lost.
      */
     static boolean remove(ServerPlayer actor, Shop s) {
-        Economy e = Economy.get();
-        if (e != null && !s.till.isEmpty()) {
-            for (Map.Entry<String, BigInteger> t : new ArrayList<>(s.till.entrySet())) {
-                ResourceLocation id = ResourceLocation.tryParse(t.getKey());
-                Optional<Currency> cur = id == null ? Optional.empty() : e.currency(id);
-                if (cur.isEmpty()) continue;
-                BigInteger pay = Economy.payable(cur.get(), t.getValue());
-                if (pay.signum() > 0) {
-                    Result r = e.deposit(s.owner, cur.get().of(pay), Cause.shop(s.id, actor.getUUID()).withReason("shop removed"));
-                    if (!r.success()) {
-                        Shops.save(s);
-                        Msg.send(actor, "shop.till_not_empty");
-                        return false;
-                    }
-                }
-                BigInteger dust = t.getValue().subtract(pay);
-                if (dust.signum() > 0) {
-                    // Smaller than any coin (left by a currency switch): it can't be paid, so it goes with the shop.
-                    com.tac5studios.elementseconomy.storage.TransactionLog.add("SHOP_DUST", s.id + " " + dust + " (" + t.getKey() + ")");
-                }
-                s.addTill(t.getKey(), t.getValue().negate());
-            }
-        }
+        if (!drainTill(actor, s)) return false;
         ServerLevel level = actor.server.getLevel(s.dimension);
         ShopEvents.removed(s, actor.getUUID());
         Shops.remove(s);
@@ -391,6 +430,10 @@ public final class ShopCommands {
         }
         Shop s = myShop(p);
         if (s == null) return 0;
+        if (s.admin) {
+            Msg.send(p, "shop.admin_no_vault");
+            return 0;
+        }
         int range = ShopConfig.VAULT_RANGE.get();
         if (!s.dimension.equals(v.dim()) || s.pos().distSqr(v.pos()) > (double) range * range) {
             Msg.send(p, "stockvault.too_far");

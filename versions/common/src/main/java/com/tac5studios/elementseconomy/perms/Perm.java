@@ -89,6 +89,8 @@ public final class Perm {
     public static final String SHOP_OTHERS = node("shop.others", Who.STAFF, () -> Features.on(Features.PLAYER_SHOPS));
     /** Staff can open and break shop containers they don't own. */
     public static final String SHOP_BYPASS = node("shop.bypass", Who.STAFF, Features.PLAYER_SHOPS, Features.PS_PROTECTION);
+    /** Staff can mark a container shop as an admin shop: unlimited stock and server-account payments. */
+    public static final String SHOP_ADMIN = node("shop.admin", Who.STAFF, () -> Features.on(Features.PLAYER_SHOPS));
     /** Create shops outside your own claims. */
     public static final String SHOP_CLAIM_BYPASS = node("shop.claim.bypass", Who.STAFF, Features.PLAYER_SHOPS, Features.PS_CLAIM_CHECK);
     /** No fee when creating a shop. */

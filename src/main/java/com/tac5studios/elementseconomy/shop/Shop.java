@@ -45,6 +45,11 @@ public final class Shop {
     public boolean visible = true;
     /** Owner's floating display switch: shown above the shop when true. */
     public boolean hologram = true;
+    /**
+     * Staff/admin shop: unlimited stock and space, and payments follow the server shop account
+     * flow instead of the till. Set explicitly with {@code /shop admin}.
+     */
+    public boolean admin;
     public long created;
 
     public Shop(String id, UUID owner, String ownerName, ShopType type, String name, ResourceKey<Level> dimension) {
@@ -101,6 +106,7 @@ public final class Shop {
         o.addProperty("open", open);
         o.addProperty("visible", visible);
         o.addProperty("hologram", hologram);
+        o.addProperty("admin", admin);
         o.addProperty("created", created);
         return o;
     }
@@ -133,6 +139,7 @@ public final class Shop {
         s.open = !o.has("open") || o.get("open").getAsBoolean();
         s.visible = !o.has("visible") || o.get("visible").getAsBoolean();
         s.hologram = !o.has("hologram") || o.get("hologram").getAsBoolean();
+        s.admin = o.has("admin") && o.get("admin").getAsBoolean();
         return s;
     }
 }

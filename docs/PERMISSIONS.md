@@ -33,6 +33,7 @@
 | economy.shop.alerts | Everyone | player_shops.enabled, player_shops.sale_alerts |  |
 | economy.shop.others | OP 2+ | player_shops.enabled | Staff can rename, manage or remove anyone's shop. |
 | economy.shop.bypass | OP 2+ | player_shops.enabled, player_shops.protection | Staff can open and break shop containers they don't own. |
+| economy.shop.admin | OP 2+ | player_shops.enabled | Staff can mark a container shop as an admin shop (`/shop admin <true\|false>`): unlimited stock and server-account payments. |
 | economy.shop.claim.bypass | OP 2+ | player_shops.enabled, player_shops.claim_check | Create shops outside your own claims. |
 | economy.shop.free | OP 2+ | player_shops.enabled, player_shops.create_fee | No fee when creating a shop. |
 | economy.shop.nolimit | OP 2+ | player_shops.enabled, player_shops.rank_limits | No limit on how many shops you own. |

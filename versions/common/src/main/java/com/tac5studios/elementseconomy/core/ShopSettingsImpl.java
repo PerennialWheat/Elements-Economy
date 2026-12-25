@@ -60,11 +60,21 @@ public final class ShopSettingsImpl implements ShopSettings {
     public boolean setVisible(ShopSource source, String shopId, boolean visible) {
         if (source == ShopSource.SERVER) {
             ServerShop s = ServerShops.get(shopId);
-            if (s == null) return false;
-            if (s.visible != visible) {
-                s.visible = visible;
-                ServerShops.save(s);
-                fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.VISIBLE_CHANGED);
+            if (s != null) {
+                if (s.visible != visible) {
+                    s.visible = visible;
+                    ServerShops.save(s);
+                    fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.VISIBLE_CHANGED);
+                }
+                return true;
+            }
+            // Admin container shops are reported as SERVER but live with the container shops.
+            Shop admin = Shops.get(shopId);
+            if (admin == null || !admin.admin) return false;
+            if (admin.visible != visible) {
+                admin.visible = visible;
+                Shops.save(admin);
+                fire(ShopRegistryImpl.info(admin), ShopUpdatedEvent.Change.VISIBLE_CHANGED);
             }
             return true;
         }
@@ -82,11 +92,21 @@ public final class ShopSettingsImpl implements ShopSettings {
     public boolean setHologram(ShopSource source, String shopId, boolean hologram) {
         if (source == ShopSource.SERVER) {
             ServerShop s = ServerShops.get(shopId);
-            if (s == null) return false;
-            if (s.hologram != hologram) {
-                s.hologram = hologram;
-                ServerShops.save(s);
-                fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.HOLOGRAM_CHANGED);
+            if (s != null) {
+                if (s.hologram != hologram) {
+                    s.hologram = hologram;
+                    ServerShops.save(s);
+                    fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.HOLOGRAM_CHANGED);
+                }
+                return true;
+            }
+            Shop admin = Shops.get(shopId);
+            if (admin == null || !admin.admin) return false;
+            if (admin.hologram != hologram) {
+                admin.hologram = hologram;
+                Shops.save(admin);
+                ShopDisplays.touch(admin.id);
+                fire(ShopRegistryImpl.info(admin), ShopUpdatedEvent.Change.HOLOGRAM_CHANGED);
             }
             return true;
         }

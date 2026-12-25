@@ -151,8 +151,9 @@ public final class ShopStock {
         return count(vault(level, s), r.item);
     }
 
-    /** What buyers can buy: the shop plus the vault when overflow sales are on. */
+    /** What buyers can buy: the shop plus the vault when overflow sales are on. Admin shops are unlimited. */
     public static int available(Level level, Shop s, ShopRow r) {
+        if (s.admin) return Integer.MAX_VALUE;
         int n = countShop(level, s, r);
         if (Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) n += countVault(level, s, r);
         return n;
@@ -169,8 +170,9 @@ public final class ShopStock {
         return out;
     }
 
-    /** SELL: how many sold items the shop can store (its container, plus the vault when overflow is on). */
+    /** SELL: how many sold items the shop can store (its container, plus the vault when overflow is on). Admin shops take anything. */
     public static int roomForSold(Level level, Shop s, ShopRow r, int want) {
+        if (s.admin) return want;
         int n = room(shop(level, s), r.item, want);
         if (n < want && Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) {
             n += room(vault(level, s), r.item, want - n);

@@ -226,12 +226,22 @@ removed = "{prefix}&7Shop removed. The container is normal again."
 bad_owner = "{prefix}&cThat isn't a valid account UUID."
 # Shop owner changed by staff.
 owner_set = "{prefix}&7Shop owner set to &f{owner}&7."
+# Staff turned a container shop into an admin shop.
+admin_on = "{prefix}&aThis container shop is now an admin shop: unlimited stock and server-account payments."
+# Staff turned an admin shop back into a normal container shop.
+admin_off = "{prefix}&7This shop is a normal container shop again."
+# Admin shops cannot link a stock vault.
+admin_no_vault = "{prefix}&cAdmin shops don't use stock vaults."
 # Not your shop.
 not_owner = "{prefix}&cThat's not your shop."
 # Bought from a shop.
 bought = "{prefix}&7Bought &f{count}x {item} &7for &e{amount}&7."
+# Bought from a shop for free.
+bought_free = "{prefix}&7Bought &f{count}x {item} &7for &afree&7."
 # Sold to a shop.
 sold = "{prefix}&7Sold &f{count}x {item} &7for &e{amount}&7."
+# Sold to a shop for free.
+sold_free = "{prefix}&7Sold &f{count}x {item} &7for &afree&7."
 # Not enough money to buy.
 not_enough = "{prefix}&cYou need &e{amount}&c. You have &e{balance}&c."
 # The shop ran out.
@@ -248,8 +258,12 @@ no_room = "{prefix}&cNot enough inventory space."
 daily_limit = "{prefix}&cThis shop's daily limit for {item} is reached."
 # Sale alert to the owner.
 alert_sold = "{prefix}&f{player} &7bought &f{count}x {item} &7from &f{shop} &7for &e{amount}&7."
+# Free sale alert to the owner.
+alert_sold_free = "{prefix}&f{player} &7bought &f{count}x {item} &7from &f{shop} &7for &afree&7."
 # Purchase alert to the owner.
 alert_bought = "{prefix}&f{player} &7sold you &f{count}x {item} &7at &f{shop} &7for &e{amount}&7."
+# Free purchase alert to the owner.
+alert_bought_free = "{prefix}&f{player} &7sold you &f{count}x {item} &7at &f{shop} &7for &afree&7."
 # Owner warning when a buy shop runs out.
 alert_empty = "{prefix}&e{shop} &7is out of &f{item}&7."
 # Someone tried to open or break your shop.
@@ -641,6 +655,16 @@ owner_empty_buy = "&7Put items in the shop or its stock vault"
 owner_empty_sell = "&7Hold an item and click the hopper to buy it"
 # Owner screen, buy and sell shop, empty.
 owner_empty_both = "&7Add items or stock the shop, then set buy and sell prices"
+# Admin shop button/name in menus.
+admin_shop = "&cAdmin shop"
+# Admin shop button lore.
+admin_shop_hint = "&7Unlimited stock and space. Payments use the server account."
+# Account payments button when an external sale handler is active.
+account_payments = "&6Account payments"
+# Account payments button lore.
+account_payments_hint = "&7Sales are paid straight to or from the shop's account. There is no till to fill or collect."
+# Owner name shown on admin shop customer screens.
+admin_owner = "Admin Shop"
 # Stock in shop and vault.
 in_shop = "&7In shop: &f{shop} &8| &7In vault: &f{vault}"
 # Restock threshold.

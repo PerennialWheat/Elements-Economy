@@ -52,6 +52,7 @@ A resource pack is only needed for themed visuals:
   - `block` — any block the staff member clicks (sign, barrel, etc.) opens the shop.
   - `command` — `/shop open <name>`.
 - Stock limits (limited stock that refills on a timer) and rank prices (different prices per rank; needs a rank mod such as Nexus) are **server-owner-only** settings on server shops, off by default. Never available on player shops.
+- **Container-backed admin shops:** staff with `economy.shop.admin` can run `/shop admin <true|false>` while looking at a container shop. The container stays the physical shop block (so it keeps its position in searches, protection, toggles and access hooks), but the shop ignores its contents: stock is shown as **Unlimited**, bought items are spawned and sold items are voided, stock vaults are ignored, and there is no till or "add money" button. Payments go through the server shop account flow (or the built-in server faucet/sink when no external sale handler is installed). Switching admin mode off returns the shop to normal container stock.
 
 ### Shop types and table layout — LOCKED (approved 4 Oct 2026)
 Two separate shop types, each with its own screen. Created with:

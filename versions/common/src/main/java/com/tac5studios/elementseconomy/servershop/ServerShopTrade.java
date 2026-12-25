@@ -250,7 +250,8 @@ public final class ServerShopTrade {
                 ServerShops.save(s);
             }
             int postStock = stockLeft == Integer.MAX_VALUE ? 0 : r.stock;
-            Msg.send(p, "shop.bought", "count", fill, "item", itemName, "amount", e.format(total));
+            if (freePrice) Msg.send(p, "shop.bought_free", "count", fill, "item", itemName);
+            else Msg.send(p, "shop.bought", "count", fill, "item", itemName, "amount", e.format(total));
             if (Features.on(Features.API, Features.API_EVENTS)) {
                 NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, true));
             }
@@ -342,7 +343,8 @@ public final class ServerShopTrade {
             ServerShops.save(s);
         }
         int postStock = r.limited() ? r.stock : 0;
-        Msg.send(p, "shop.sold", "count", fill, "item", itemName, "amount", e.format(total));
+        if (freePrice) Msg.send(p, "shop.sold_free", "count", fill, "item", itemName);
+        else Msg.send(p, "shop.sold", "count", fill, "item", itemName, "amount", e.format(total));
         if (Features.on(Features.API, Features.API_EVENTS)) {
             NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, false));
         }

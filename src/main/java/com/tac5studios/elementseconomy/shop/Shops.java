@@ -2,6 +2,7 @@ package com.tac5studios.elementseconomy.shop;
 
 import com.google.gson.JsonObject;
 import com.tac5studios.elementseconomy.ElementsEconomy;
+import com.tac5studios.elementseconomy.servershop.ServerShops;
 import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.ItemData;
 import com.tac5studios.elementseconomy.storage.Storage;
@@ -121,7 +122,7 @@ public final class Shops {
         do {
             id = Long.toString(Math.abs(RANDOM.nextLong()), 36);
             id = id.length() > 8 ? id.substring(0, 8) : id;
-        } while (BY_ID.containsKey(id));
+        } while (BY_ID.containsKey(id) || ServerShops.get(id) != null);
         return id;
     }
 

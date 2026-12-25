@@ -117,6 +117,37 @@ public interface ShopBridge {
 - `ShopPurchaseEvent`, `AuctionSoldEvent`, `AuctionListedEvent` — feed Nexus Discord, logs, quests
 - `RegisterCurrencyBackendsEvent`, `RegisterShopBridgesEvent` — registration, fired on the game bus at server start
 
+## Shop registry and integration hooks
+
+These are the shop-facing pieces other mods (for example a ledger-backed economy) use; they are
+available through `EconomyAPI.get()` / `EconomyService` and the Elements: Vault shop package.
+
+- **Registry (`ShopRegistry`)**: `playerShops()` lists player-run container shops; `serverShops()`
+  lists plain server shops **and container-backed admin shops**; `playerShop(id)` / `serverShop(id)`
+  resolve either kind; `at(dimension, pos)` resolves a container shop, admin container shop or
+  linked server-shop block; `stock(shop)` returns live stock (player shops only while loaded,
+  admin container shops always unlimited, `Integer.MAX_VALUE`).
+- **Admin container shops**: a container shop explicitly marked with `/shop admin <true|false>`
+  is reported as `ShopSource.SERVER` with no owner, its container positions kept, no vault, and
+  unlimited stock snapshots. Its `ShopSale` also has `source = SERVER` and `owner = null`, so a
+  registered `ShopSaleHandler` can route payments through the server account flow; without a
+  handler the built-in faucet/sink flow is used. Stock is not read from or written to the container.
+- **Shop settings (`ShopSettings`)**: `setVisible` / `setHologram` work for `SERVER` ids including
+  admin container shops; `setOwner` changes player-shop ownership (including synthetic account
+  UUIDs); `setPreviewPreferenceStore` replaces per-player preview storage; `setDisplayDefaults`
+  overrides the floating display scale/default visibility (for example from another mod's config);
+  `setToggleHandler` replaces `/shop toggle ...` handling.
+- **Sale handlers (`ShopSaleHandler`)**: `maxSpend(sale)` can cap a shop's buying power (return
+  null for unlimited) and `settle(sale)` moves money; `afterSale` runs after items and money both
+  moved. Handlers are registered with `RegisterShopSaleHandlersEvent`.
+- **Item rules (`EconomyService`)**: `allowFreePrices()` is the single source for whether zero
+  prices are allowed; `sameItem(a, b)` compares items using the configured
+  `items.excluded_item_attributes` in `shops.toml` (for example ignoring `minecraft:repair_cost`).
+- **Events**: `ShopCreatedEvent`, `ShopRemovedEvent`, `ShopUpdatedEvent` (`STOCK_CHANGED` after
+  trades/refills/vault moves for stock-only sync, `ADMIN_CHANGED` when admin mode is toggled, and
+  the other structural changes), `ShopCreateEvent` / `ShopAccessEvent` policy hooks,
+  `ShopPurchaseEvent` and `ShopSaleEvent.Pre/Post`.
+
 ## Switches (to add to features.toml when approved)
 - `currency.multiple_currencies` (default off) — server owner decides: one primary currency, or several accepted side by side
 - `api.enabled`, `api.read`, `api.write`, `api.async`, `api.events`, `api.external_backends`, `api.external_bridges`

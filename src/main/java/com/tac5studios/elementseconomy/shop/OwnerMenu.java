@@ -98,15 +98,21 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         ItemStack info;
         List<Component> tips = new ArrayList<>();
         if (showBuy) {
-            int inShop = level == null ? 0 : ShopStock.countShop(level, shop, r);
-            int inVault = level == null ? 0 : ShopStock.countVault(level, shop, r);
-            info = Icons.named(Items.PAPER, Msg.menu("shop_menu.in_shop", "shop", inShop, "vault", inVault));
-            info.setCount(Math.max(1, Math.min(64, inShop)));
-            if (shop.vault != null) tips.add(Msg.menu("shop_menu.restock_below", "count", ShopConfig.RESTOCK_BELOW.get()));
-            if (showSell) tips.add(Msg.menu("menu.wanted", "count", wantedText(r)));
+            if (shop.admin) {
+                info = Icons.named(Items.PAPER, Msg.menu("menu.stock", "count", Msg.raw("menu.unlimited")));
+                info.setCount(64);
+                if (showSell) tips.add(Msg.menu("menu.wanted", "count", wantedText(r)));
+            } else {
+                int inShop = level == null ? 0 : ShopStock.countShop(level, shop, r);
+                int inVault = level == null ? 0 : ShopStock.countVault(level, shop, r);
+                info = Icons.named(Items.PAPER, Msg.menu("shop_menu.in_shop", "shop", inShop, "vault", inVault));
+                info.setCount(Math.max(1, Math.min(64, inShop)));
+                if (shop.vault != null) tips.add(Msg.menu("shop_menu.restock_below", "count", ShopConfig.RESTOCK_BELOW.get()));
+                if (showSell) tips.add(Msg.menu("menu.wanted", "count", wantedText(r)));
+            }
         } else {
             info = Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wantedText(r)));
-            if (level != null) {
+            if (!shop.admin && level != null) {
                 tips.add(Msg.menu("shop_menu.in_shop", "shop", ShopStock.countShop(level, shop, r),
                         "vault", ShopStock.countVault(level, shop, r)));
             }
@@ -181,33 +187,46 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
             refresh();
         }));
 
-        // Collect earnings / till
-        List<Component> tillLines = new ArrayList<>();
-        if (e != null) {
-            for (Map.Entry<String, BigInteger> t : shop.till.entrySet()) {
-                ResourceLocation id = ResourceLocation.tryParse(t.getKey());
-                Optional<Currency> c = id == null ? Optional.empty() : e.currency(id);
-                c.ifPresent(cur -> tillLines.add(Component.literal(e.format(cur.of(t.getValue()))).withStyle(ChatFormatting.YELLOW)));
-            }
-        }
-        if (tillLines.isEmpty()) tillLines.add(Msg.menu("shop_menu.till_empty"));
+        // Till controls only make sense when Elements itself holds the money. With an external sale
+        // handler (e.g. Treasury) payouts come from the shop account, and admin shops use the server
+        // account flow, so show an account-payments note instead of a misleading till.
+        boolean useTill = !shop.admin && (e == null || !e.hasSaleHandler());
         ShopType navType = shop.effectiveType();
-        if (!navType.hasSellSide()) {
-            tillLines.add(Msg.menu("shop_menu.click_collect"));
-            navButton(1, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("shop_menu.earnings"), tillLines), (p, c) -> {
-                collect(p);
-                refresh();
-            }));
-        } else {
-            tillLines.add(Msg.menu("shop_menu.click_funds"));
-            navButton(1, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("shop_menu.funds"), tillLines), (p, c) -> {
-                if (c.isRight()) {
+        if (useTill) {
+            List<Component> tillLines = new ArrayList<>();
+            if (e != null) {
+                for (Map.Entry<String, BigInteger> t : shop.till.entrySet()) {
+                    ResourceLocation id = ResourceLocation.tryParse(t.getKey());
+                    Optional<Currency> c = id == null ? Optional.empty() : e.currency(id);
+                    c.ifPresent(cur -> tillLines.add(Component.literal(e.format(cur.of(t.getValue()))).withStyle(ChatFormatting.YELLOW)));
+                }
+            }
+            if (tillLines.isEmpty()) tillLines.add(Msg.menu("shop_menu.till_empty"));
+            if (!navType.hasSellSide()) {
+                tillLines.add(Msg.menu("shop_menu.click_collect"));
+                navButton(1, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("shop_menu.earnings"), tillLines), (p, c) -> {
                     collect(p);
                     refresh();
-                } else {
-                    addFunds(p);
-                }
-            }));
+                }));
+            } else {
+                tillLines.add(Msg.menu("shop_menu.click_funds"));
+                navButton(1, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu("shop_menu.funds"), tillLines), (p, c) -> {
+                    if (c.isRight()) {
+                        collect(p);
+                        refresh();
+                    } else {
+                        addFunds(p);
+                    }
+                }));
+            }
+        } else {
+            List<Component> accountLore = new ArrayList<>();
+            accountLore.add(Msg.menu("shop_menu.account_payments_hint"));
+            if (shop.admin) accountLore.add(Msg.menu("shop_menu.admin_shop_hint"));
+            navButton(1, Button.display(Icons.named(shop.admin ? Items.NETHER_STAR : Items.EMERALD,
+                    Msg.menu(shop.admin ? "shop_menu.admin_shop" : "shop_menu.account_payments"), accountLore)));
+        }
+        if (navType.hasSellSide()) {
             navButton(2, Button.of(Icons.named(Items.HOPPER, Msg.menu("shop_menu.add_item"),
                             List.of(Msg.menu("servershop.menu_add_shift"), Msg.menu("shop_menu.add_item_hint"))),
                     (p, c) -> addFromHand(p)));
@@ -221,7 +240,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
                     }, this::open)));
         }
         List<Component> storageLore = new ArrayList<>();
-        if (shop.vault != null) storageLore.add(Msg.menu("shop_menu.vault_linked", "pos", shop.vault.toShortString()));
+        if (!shop.admin && shop.vault != null) storageLore.add(Msg.menu("shop_menu.vault_linked", "pos", shop.vault.toShortString()));
         navButton(4, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.open_storage"), storageLore), (p, c) -> openStorage(p)));
 
         // Claim access: customers reach the shop through the owner's claim without a claim warning.

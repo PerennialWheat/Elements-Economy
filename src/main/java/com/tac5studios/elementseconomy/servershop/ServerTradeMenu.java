@@ -100,7 +100,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         int bundles = bundles(e);
         int items = bundles * r.per;
         Money each = cur.get().of(ServerShopTrade.price(r, viewer.getUUID(), side));
-        Money total = each.multiply(Math.max(bundles, 1));
+        Money total = bundles > 0 ? each.multiply(bundles) : cur.get().zero();
         Money balance = eco.spendable(viewer.getUUID(), cur.get());
         int left = side == ShopType.BUY ? ServerShopTrade.stockLeft(r) : ServerShopTrade.buybackLeft(r);
 
@@ -151,7 +151,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         set(row, 5, Button.display(Icons.filler()));
 
         // 7: amount
-        ItemStack amount = Icons.named(Items.CHEST, Msg.menu("menu.amount", "count", Math.max(items, r.per)));
+        ItemStack amount = Icons.named(Items.CHEST, Msg.menu("menu.amount", "count", items));
         amount.setCount(Math.min(64, Math.max(bundles, 1)));
         if (tips) {
             Icons.addLore(amount, List.of(Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", free ? priceText : eco.format(total)),
@@ -198,10 +198,11 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
 
     @Override
     protected void drawNav() {
-        navButton(0, Button.of(Icons.named(Items.BARRIER, Msg.menu("menu.close")), (p, c) -> close()));
+        // Center the four extra controls around the page indicator: slots 47, 48 | 49 page | 50, 51.
+        navButton(1, Button.of(Icons.named(Items.BARRIER, Msg.menu("menu.close")), (p, c) -> close()));
         if (Features.on(Features.UI_SORT)) {
             String[] names = {"A-Z", "Price ↑", "Price ↓"};
-            navButton(3, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.sort", "sort", names[sort])), (p, c) -> {
+            navButton(2, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.sort", "sort", names[sort])), (p, c) -> {
                 sort = (sort + 1) % 3;
                 page = 0;
                 refresh();
@@ -209,14 +210,14 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         }
         if (Features.on(Features.UI_SEARCH)) {
             if (search.isEmpty()) {
-                navButton(4, Button.of(Icons.named(Items.NAME_TAG, Msg.menu("menu.search")), (p, c) ->
+                navButton(3, Button.of(Icons.named(Items.NAME_TAG, Msg.menu("menu.search")), (p, c) ->
                         TextInput.ask(p, Msg.menu("menu.enter_search"), "", (who, text) -> {
                             search = text.toLowerCase(Locale.ROOT);
                             page = 0;
                             open(who);
                         }, this::open)));
             } else {
-                navButton(4, Button.of(Icons.named(Items.RED_STAINED_GLASS_PANE, Msg.menu("shop_menu.clear_search", "text", search)), (p, c) -> {
+                navButton(3, Button.of(Icons.named(Items.RED_STAINED_GLASS_PANE, Msg.menu("shop_menu.clear_search", "text", search)), (p, c) -> {
                     search = "";
                     refresh();
                 }));
@@ -226,7 +227,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
             Economy e = Economy.get();
             if (e != null && e.primaryCurrency() != null) {
                 Currency cur = e.primaryCurrency();
-                navButton(5, Button.display(Icons.named(cur.icon().getItem(),
+                navButton(4, Button.display(Icons.named(cur.icon().getItem(),
                         Msg.menu("menu.balance", "balance", e.format(e.balance(viewer.getUUID(), cur))))));
             }
         }

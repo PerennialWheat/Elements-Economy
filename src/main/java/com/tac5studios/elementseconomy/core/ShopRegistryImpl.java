@@ -44,7 +44,7 @@ public final class ShopRegistryImpl implements ShopRegistry {
     @Override
     public List<ShopInfo> playerShops() {
         List<ShopInfo> out = new ArrayList<>();
-        for (Shop s : Shops.all()) out.add(info(s));
+        for (Shop s : Shops.all()) if (!s.admin) out.add(info(s));
         return out;
     }
 
@@ -52,19 +52,22 @@ public final class ShopRegistryImpl implements ShopRegistry {
     public List<ShopInfo> serverShops() {
         List<ShopInfo> out = new ArrayList<>();
         for (ServerShop s : ServerShops.all()) out.add(info(s));
+        for (Shop s : Shops.all()) if (s.admin) out.add(info(s));
         return out;
     }
 
     @Override
     public Optional<ShopInfo> playerShop(String id) {
         Shop s = Shops.get(id);
-        return s == null ? Optional.empty() : Optional.of(info(s));
+        return s == null || s.admin ? Optional.empty() : Optional.of(info(s));
     }
 
     @Override
     public Optional<ShopInfo> serverShop(String id) {
         ServerShop s = ServerShops.get(id);
-        return s == null ? Optional.empty() : Optional.of(info(s));
+        if (s != null) return Optional.of(info(s));
+        Shop c = Shops.get(id);
+        return c == null || !c.admin ? Optional.empty() : Optional.of(info(c));
     }
 
     @Override
@@ -79,10 +82,12 @@ public final class ShopRegistryImpl implements ShopRegistry {
     public Optional<StockSnapshot> stock(ShopInfo shop) {
         if (shop.source() == ShopSource.SERVER) {
             ServerShop s = ServerShops.get(shop.id());
-            return s == null ? Optional.empty() : Optional.of(stock(s));
+            if (s != null) return Optional.of(stock(s));
+            Shop c = Shops.get(shop.id());
+            return c != null && c.admin ? Optional.of(stockAdmin(c)) : Optional.empty();
         }
         Shop s = Shops.get(shop.id());
-        if (s == null) return Optional.empty();
+        if (s == null || s.admin) return Optional.empty();
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null) return Optional.empty();
         ServerLevel level = server.getLevel(s.dimension);
@@ -97,8 +102,14 @@ public final class ShopRegistryImpl implements ShopRegistry {
         for (ShopRow r : s.rows.values()) offers.add(offer(r));
         List<ShopPosition> positions = new ArrayList<>();
         for (BlockPos p : s.positions) positions.add(new ShopPosition(s.dimension, p));
-        ShopPosition vault = s.vault == null ? null : new ShopPosition(s.dimension, s.vault);
         Instant created = s.created > 0 ? Instant.ofEpochMilli(s.created) : null;
+        if (s.admin) {
+            // A container-backed admin shop is a server shop with a physical container position:
+            // no owner and no vault, and payments follow the server shop account flow.
+            return new ShopInfo(s.id, ShopSource.SERVER, null, null, s.name, type(s.effectiveType()), s.open,
+                    positions, null, offers, created, s.visible, s.hologram);
+        }
+        ShopPosition vault = s.vault == null ? null : new ShopPosition(s.dimension, s.vault);
         return new ShopInfo(s.id, ShopSource.PLAYER, s.owner, s.ownerName, s.name, type(s.effectiveType()), s.open,
                 positions, vault, offers, created, s.visible, s.hologram);
     }
@@ -109,6 +120,20 @@ public final class ShopRegistryImpl implements ShopRegistry {
         Money sell = currency.map(c -> r.sellPrice == null ? null : c.of(r.sellPrice)).orElse(null);
         return new ShopOffer(r.key, r.item == null ? ItemStack.EMPTY : r.item, buy, sell, r.per, r.dailyLimit,
                 r.enabled, r.wanted);
+    }
+
+    /** Admin container shop stock: unlimited stock and space, independent of the container. */
+    private static StockSnapshot stockAdmin(Shop s) {
+        List<OfferStock> offers = new ArrayList<>();
+        for (ShopRow r : s.rows.values()) {
+            int stockLeft = Integer.MAX_VALUE;
+            int available = r.buyListed() ? stockLeft : 0;
+            // A row without a sell side still has unlimited capacity on an admin shop, so /find
+            // reports it as unbounded rather than as a full shop.
+            int room = r.sellListed() ? r.wantedLeft() : stockLeft;
+            offers.add(new OfferStock(r.key, stockLeft, 0, available, room, room));
+        }
+        return new StockSnapshot(s.id, Instant.now(), offers);
     }
 
     private static StockSnapshot stock(ServerLevel level, Shop s) {

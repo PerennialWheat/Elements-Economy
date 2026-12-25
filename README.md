@@ -24,7 +24,7 @@ Every jar has the same features, configs and commands. Grab the one for your Min
 ## Features
 
 - **Currency detection:** finds supported currency mods automatically, can use vanilla items such as emeralds when an admin picks them in chat, or falls back to plain digital money. Item values are set in `currency_values.toml`, so you can make 1 Block of Emerald = 9 Emerald or any ratio you want. Money is always shown with your currency's own item names, and digital money can be given any name. See [Currency setups](#currency-setups).
-- **Player shops:** chest and barrel buy/sell shops with a sign display, owner menu, sale alerts, daily limits and per-rank shop limits. Create Item Vaults can be linked as stock vaults that restock your shops.
+- **Player shops:** chest and barrel buy/sell shops with a sign display, owner menu, sale alerts, daily limits and per-rank shop limits. Create Item Vaults can be linked as stock vaults that restock your shops. Staff can mark a container shop as an **admin shop** with `/shop admin true`: unlimited stock and space, and payments follow the server-account flow instead of a till.
 - **Server shops:** admin shops that open with `/shop` or from a linked villager, NPC or block.
 - **Auction house:** buy-now and bid listings, search, categories, sales tax, a blacklist, and a collection box for your money and items.
 - **Auction house links:** staff can make an NPC, a villager or a block open the auction house, the same way server shops can.
@@ -41,6 +41,7 @@ Every jar has the same features, configs and commands. Grab the one for your Min
 - `/bal [player]`, `/pay <player> <amount>`, `/pay toggle`, `/baltop`, `/payments`
 - `/exchange deposit [amount] [item]` and `/exchange withdraw <amount> [item]`: move currency items into your bank (digital money) and back, e.g. `/exchange deposit 2 Block_of_Emerald`
 - `/shop create buy` or `/shop create sell` (look at a chest or barrel), `/shop rename <name>`, `/shop remove`
+- `/shop admin <true|false>` (staff: turn the container shop you are looking at into an admin shop, or back)
 - `/shop`: server shops
 - `/ah`: auction house
 - `/ah link npc | villager | block` and `/ah unlink`: link or unlink the auction house (admin)

@@ -107,7 +107,7 @@ public final class StockVaults {
         ticks = 0;
         MinecraftServer server = e.getServer();
         for (Shop s : Shops.all()) {
-            if (s.vault != null) restock(server, s);
+            if (s.vault != null && !s.admin) restock(server, s);
         }
     }
 
@@ -116,7 +116,7 @@ public final class StockVaults {
      * BUY shops: refill low items from the vault. SELL shops: move what the shop bought into the vault.
      */
     public static void restock(MinecraftServer server, Shop s) {
-        if (s.vault == null || !Features.on(Features.STOCK_VAULTS)) return;
+        if (s.admin || s.vault == null || !Features.on(Features.STOCK_VAULTS)) return;
         ServerLevel level = server.getLevel(s.dimension);
         if (level == null || !level.isLoaded(s.pos()) || !level.isLoaded(s.vault)) return;
         boolean changed = false;

@@ -16,6 +16,7 @@ import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,13 +50,15 @@ public final class PricingMenu extends Menu {
         set(4, Button.display(row.item.copy()));
         Optional<Currency> cur = ShopTrade.currency(row);
 
-        set(10, priceButton(e, cur, Items.GOLD_INGOT, "shop_menu.buy_price", row.buyPrice,
+        // Row 1: the pricing controls centered in the row (3-5 buttons).
+        List<Button> controls = new ArrayList<>();
+        controls.add(priceButton(e, cur, Items.GOLD_INGOT, "shop_menu.buy_price", row.buyPrice,
                 "menu.enter_buy_price", true));
-        set(11, priceButton(e, cur, Items.EMERALD, "shop_menu.sell_price", row.sellPrice,
+        controls.add(priceButton(e, cur, Items.EMERALD, "shop_menu.sell_price", row.sellPrice,
                 "menu.enter_sell_price", false));
 
         // Bundle size
-        set(12, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
+        controls.add(Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
                 List.of(Msg.menu("shop_menu.per_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                 ask(p, Msg.menu("shop_menu.enter_per"), (who, text) -> {
                     Integer n = number(text);
@@ -67,7 +70,7 @@ public final class PricingMenu extends Menu {
                 })));
 
         if (Features.on(Features.PS_DAILY_LIMITS)) {
-            set(13, Button.of(Icons.named(Items.CLOCK, Msg.menu("shop_menu.daily", "count", row.dailyLimit == 0 ? "-" : row.dailyLimit),
+            controls.add(Button.of(Icons.named(Items.CLOCK, Msg.menu("shop_menu.daily", "count", row.dailyLimit == 0 ? "-" : row.dailyLimit),
                     List.of(Msg.menu("shop_menu.daily_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                     ask(p, Msg.menu("shop_menu.enter_daily"), (who, text) -> {
                         Integer n = number(text);
@@ -82,7 +85,7 @@ public final class PricingMenu extends Menu {
         if (row.hasSellPrice() || shop.effectiveType().hasSellSide()) {
             String wanted = row.unlimitedWanted() ? Msg.raw("menu.unlimited")
                     : String.valueOf(Math.max(0, row.wanted));
-            set(14, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wanted),
+            controls.add(Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wanted),
                     List.of(Msg.menu("shop_menu.wanted_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                     ask(p, Msg.menu("shop_menu.enter_wanted"), (who, text) -> {
                         Integer n = wantedNumber(text);
@@ -93,9 +96,12 @@ public final class PricingMenu extends Menu {
                         row.wanted = n;
                     })));
         }
+        int[] slots = centeredSlots(controls.size());
+        for (int i = 0; i < controls.size(); i++) set(slots[i], controls.get(i));
 
-        // On/off
-        set(16, Button.of(Icons.named(row.enabled ? Items.LIME_DYE : Items.GRAY_DYE,
+        // Row 2: back (left), on/off (center) and remove (right) are symmetric.
+        set(18, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
+        set(22, Button.of(Icons.named(row.enabled ? Items.LIME_DYE : Items.GRAY_DYE,
                 Msg.menu(row.enabled ? "shop_menu.on" : "shop_menu.off")), (p, c) -> {
             if (!row.priced()) {
                 Msg.send(p, "shop.no_price", "item", row.item.getHoverName().getString(), "shop", shop.name);
@@ -106,15 +112,23 @@ public final class PricingMenu extends Menu {
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, p.getUUID());
             refresh();
         }));
-
-        // Back and remove
-        set(22, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
         set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("shop_menu.remove_row")), (p, c) -> {
             shop.rows.remove(row.key);
             Shops.save(shop);
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
             back.open(p);
         }));
+    }
+
+    /** Row-1 slots centered in columns 1-7: 5 -> cols 2-6, 4 -> 1/3/5/7, 3 -> 2/4/6, 2 -> 3/5, 1 -> 4. */
+    private static int[] centeredSlots(int count) {
+        return switch (Math.max(1, Math.min(5, count))) {
+            case 5 -> new int[]{11, 12, 13, 14, 15};
+            case 4 -> new int[]{10, 12, 14, 16};
+            case 3 -> new int[]{11, 13, 15};
+            case 2 -> new int[]{12, 14};
+            default -> new int[]{13};
+        };
     }
 
     private Button priceButton(Economy e, Optional<Currency> cur, net.minecraft.world.item.Item item,

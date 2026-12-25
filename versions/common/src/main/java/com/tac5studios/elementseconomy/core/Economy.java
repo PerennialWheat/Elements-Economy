@@ -280,6 +280,11 @@ public final class Economy implements EconomyService {
         return null;
     }
 
+    /** True when another mod registered a shop sale handler (for example a ledger-backed economy). */
+    public boolean hasSaleHandler() {
+        return !saleHandlers.isEmpty();
+    }
+
     public DigitalCurrency digitalCurrency() {
         return digitalCurrency;
     }

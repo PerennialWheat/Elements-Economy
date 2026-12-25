@@ -48,12 +48,13 @@ public final class ServerPricingMenu extends Menu {
         set(4, Button.display(row.item.copy()));
         Optional<Currency> cur = ServerShopTrade.currency(row);
 
-        set(10, priceButton(e, cur, Items.GOLD_INGOT, "shop_menu.buy_price", row.buyPrice,
+        // Row 1: buy, sell, bundle, wanted (when the shop buys) and on/off, centered (4-5 buttons).
+        List<Button> primary = new ArrayList<>();
+        primary.add(priceButton(e, cur, Items.GOLD_INGOT, "shop_menu.buy_price", row.buyPrice,
                 "menu.enter_buy_price", true));
-        set(11, priceButton(e, cur, Items.EMERALD, "shop_menu.sell_price", row.sellPrice,
+        primary.add(priceButton(e, cur, Items.EMERALD, "shop_menu.sell_price", row.sellPrice,
                 "menu.enter_sell_price", false));
-
-        set(12, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
+        primary.add(Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.per", "count", row.per),
                 List.of(Msg.menu("shop_menu.per_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                 ask(p, Msg.menu("shop_menu.enter_per"), (who, text) -> {
                     Integer n = number(text);
@@ -63,13 +64,41 @@ public final class ServerPricingMenu extends Menu {
                     }
                     row.per = n;
                 })));
+        if (row.hasSellPrice() || shop.effectiveType().hasSellSide()) {
+            String wanted = row.unlimitedWanted() ? Msg.raw("menu.unlimited")
+                    : String.valueOf(Math.max(0, row.wanted));
+            primary.add(Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wanted),
+                    List.of(Msg.menu("shop_menu.wanted_hint"), Msg.menu("menu.click_change"))), (p, c) ->
+                    ask(p, Msg.menu("shop_menu.enter_wanted"), (who, text) -> {
+                        Integer n = wantedNumber(text);
+                        if (n == null) {
+                            Msg.send(who, "general.bad_amount", "input", text);
+                            return;
+                        }
+                        row.wanted = n;
+                    })));
+        }
+        primary.add(Button.of(Icons.named(row.enabled ? Items.LIME_DYE : Items.GRAY_DYE, Msg.menu(row.enabled ? "shop_menu.on" : "shop_menu.off")), (p, c) -> {
+            if (!row.priced()) {
+                Msg.send(p, "shop.no_price", "item", row.item.getHoverName().getString(), "shop", shop.name);
+                return;
+            }
+            row.enabled = !row.enabled;
+            ServerShops.save(shop);
+            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, p.getUUID());
+            refresh();
+        }));
+        int[] primarySlots = centeredRowSlots(primary.size());
+        for (int i = 0; i < primary.size(); i++) set(primarySlots[i], primary.get(i));
 
+        // Row 2: optional stock/refill/rank controls centered between back (col 0) and remove (col 8).
+        List<Button> extra = new ArrayList<>();
         if (Features.on(Features.SS_STOCK_LIMITS)) {
             List<Component> lore = new ArrayList<>();
             lore.add(row.limited() ? Msg.menu("servershop.menu_stock", "count", row.stock, "max", row.stockMax) : Msg.menu("menu.unlimited"));
             lore.add(Msg.menu("servershop.menu_stock_hint"));
             lore.add(Msg.menu("menu.click_change"));
-            set(13, Button.of(Icons.named(Items.BARREL, Msg.menu("servershop.menu_stock_limit"), lore), (p, c) ->
+            extra.add(Button.of(Icons.named(Items.BARREL, Msg.menu("servershop.menu_stock_limit"), lore), (p, c) ->
                     ask(p, Msg.menu("servershop.enter_stock"), (who, text) -> {
                         Integer n = number(text);
                         if (n == null || n < 0) {
@@ -80,7 +109,7 @@ public final class ServerPricingMenu extends Menu {
                         row.stock = n;
                         row.lastRefill = System.currentTimeMillis();
                     })));
-            set(14, Button.of(Icons.named(Items.CLOCK, Msg.menu("servershop.menu_refill", "count", row.refillAmount, "minutes", row.refillMinutes),
+            extra.add(Button.of(Icons.named(Items.CLOCK, Msg.menu("servershop.menu_refill", "count", row.refillAmount, "minutes", row.refillMinutes),
                     List.of(Msg.menu("servershop.menu_refill_hint"), Msg.menu("menu.click_change"))), (p, c) ->
                     ask(p, Msg.menu("servershop.enter_refill"), (who, text) -> {
                         String[] parts = text.trim().split("\\s+");
@@ -94,45 +123,43 @@ public final class ServerPricingMenu extends Menu {
                         row.refillMinutes = minutes;
                     })));
         }
-
         if (Features.on(Features.SS_RANK_PRICES)) {
-            set(15, rankButton(e, cur, "shop_menu.buy_rank", row.buyRankPrices, true));
-            set(16, rankButton(e, cur, "shop_menu.sell_rank", row.sellRankPrices, false));
+            extra.add(rankButton(e, cur, "shop_menu.buy_rank", row.buyRankPrices, true));
+            extra.add(rankButton(e, cur, "shop_menu.sell_rank", row.sellRankPrices, false));
         }
+        int[] extraSlots = centeredExtraSlots(extra.size());
+        for (int i = 0; i < extra.size(); i++) set(extraSlots[i], extra.get(i));
 
-        set(17, Button.of(Icons.named(row.enabled ? Items.LIME_DYE : Items.GRAY_DYE, Msg.menu(row.enabled ? "shop_menu.on" : "shop_menu.off")), (p, c) -> {
-            if (!row.priced()) {
-                Msg.send(p, "shop.no_price", "item", row.item.getHoverName().getString(), "shop", shop.name);
-                return;
-            }
-            row.enabled = !row.enabled;
-            ServerShops.save(shop);
-            ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, p.getUUID());
-            refresh();
-        }));
-
-        if (row.hasSellPrice() || shop.effectiveType().hasSellSide()) {
-            String wanted = row.unlimitedWanted() ? Msg.raw("menu.unlimited")
-                    : String.valueOf(Math.max(0, row.wanted));
-            set(18, Button.of(Icons.named(Items.HOPPER, Msg.menu("menu.wanted", "count", wanted),
-                    List.of(Msg.menu("shop_menu.wanted_hint"), Msg.menu("menu.click_change"))), (p, c) ->
-                    ask(p, Msg.menu("shop_menu.enter_wanted"), (who, text) -> {
-                        Integer n = wantedNumber(text);
-                        if (n == null) {
-                            Msg.send(who, "general.bad_amount", "input", text);
-                            return;
-                        }
-                        row.wanted = n;
-                    })));
-        }
-
-        set(22, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
+        set(18, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
         set(26, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("servershop.menu_remove")), (p, c) -> {
             shop.rows.remove(row.key);
             ServerShops.save(shop);
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_REMOVED, row.key, p.getUUID());
             back.open(p);
         }));
+    }
+
+    /** Row-1 slots centered in columns 1-7: 5 -> cols 2-6, 4 -> 1/3/5/7, 3 -> 2/4/6, 2 -> 3/5, 1 -> 4. */
+    private static int[] centeredRowSlots(int count) {
+        return switch (Math.max(1, Math.min(5, count))) {
+            case 5 -> new int[]{11, 12, 13, 14, 15};
+            case 4 -> new int[]{10, 12, 14, 16};
+            case 3 -> new int[]{11, 13, 15};
+            case 2 -> new int[]{12, 14};
+            default -> new int[]{13};
+        };
+    }
+
+    /** Row-2 slots centered in columns 1-7 between back (18) and remove (26). */
+    private static int[] centeredExtraSlots(int count) {
+        return switch (Math.max(0, Math.min(5, count))) {
+            case 0 -> new int[0];
+            case 5 -> new int[]{20, 21, 22, 23, 24};
+            case 4 -> new int[]{19, 21, 23, 25};
+            case 3 -> new int[]{20, 22, 24};
+            case 2 -> new int[]{21, 23};
+            default -> new int[]{22};
+        };
     }
 
     private Button priceButton(Economy e, Optional<Currency> cur, Item item, String labelKey,

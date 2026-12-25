@@ -50,7 +50,7 @@ Same storage system as Elements: Nexus, with its own config, folder and table. T
 | balances | player UUID | `{ "elements_economy:digital": "125000" }` (one entry per digital currency when multiple currencies is on) |
 | accounts | player UUID | `name`, `pay_toggle`, `last_seen`, `switch_step` (how many switches this player's balance has been through) |
 | history | player UUID | list of the last N payments: `time`, `kind`, `other`, `currency`, `amount`, `note` (newest first) |
-| player_shops | shop id | `owner`, `type` (buy/sell), `name`, `dimension`, `pos`, `container` (block id), `created`, `rows[]` (below) |
+| player_shops | shop id | `owner`, `type` (buy/sell/both), `name`, `dimension`, `pos`, `created`, `visible`, `hologram`, `admin` (true for a container-backed admin shop), `rows[]` (below) |
 | stock_links | `dimension|x,y,z` of the vault | `shops[]` (shop ids it feeds) |
 | server_shops | shop id | `name`, `type`, `opener` (command / npc / villager / block + target), `rows[]`, `stock_limits`, `rank_prices` |
 | listings | listing id | `seller`, `item`, `qty`, `currency`, `buy_now`, `start_bid`, `bids[]` (`bidder`, `amount`, `time`), `created`, `ends` |
@@ -59,7 +59,7 @@ Same storage system as Elements: Nexus, with its own config, folder and table. T
 | daily | shop id | `day`, `{ row key: count }`; resets when `day` changes |
 | bridged | `modid:shop id` | owner answers and last-known price item for other mods' shops |
 
-Shop row: `item` (item JSON), `currency`, `price` (text), `per` (quantity per sale), `daily_limit`, `enabled`.
+Shop row: `item` (item JSON), `currency`, `buy_price` / `sell_price` (text), `per` (quantity per sale), `daily_limit`, `enabled`, `wanted`. An admin shop row still keeps its saved item and prices; its live stock is always unlimited and its container is not read for stock.
 
 IDs: shops and listings use short random ids (8 base-36 chars), so moving or renaming never breaks a link.
 
