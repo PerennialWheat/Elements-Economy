@@ -137,7 +137,7 @@ public final class ShopStock {
         int got = 0;
         for (ItemStack st : out) got += st.getCount();
         if (got < n && Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) {
-            out.addAll(extract(vault(level, s), r.item, n - got));
+            if (out.addAll(extract(vault(level, s), r.item, n - got))) StockChanges.vaultChanged(s);
         }
         return out;
     }
@@ -156,7 +156,9 @@ public final class ShopStock {
     public static ItemStack storeSold(Level level, Shop s, ItemStack stack) {
         ItemStack left = insert(shop(level, s), stack, false);
         if (!left.isEmpty() && Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) {
+            int before = left.getCount();
             left = insert(vault(level, s), left, false);
+            if (left.getCount() < before) StockChanges.vaultChanged(s);
         }
         return left;
     }
@@ -166,7 +168,7 @@ public final class ShopStock {
         List<ItemStack> out = extract(shop(level, s), r.item, n);
         int got = 0;
         for (ItemStack st : out) got += st.getCount();
-        if (got < n) out.addAll(extract(vault(level, s), r.item, n - got));
+        if (got < n && out.addAll(extract(vault(level, s), r.item, n - got))) StockChanges.vaultChanged(s);
         return out;
     }
 
@@ -190,7 +192,11 @@ public final class ShopStock {
             Slots overflow = Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES) ? vault(level, s) : null;
             for (int i = 0; i < remaining.size(); i++) {
                 ItemStack left = stage(container, remaining.get(i));
-                if (!left.isEmpty()) left = stage(overflow, left);
+                if (!left.isEmpty()) {
+                    int before = left.getCount();
+                    left = stage(overflow, left);
+                    if (left.getCount() < before) StockChanges.vaultChanged(s);
+                }
                 remaining.set(i, left);
                 if (!left.isEmpty()) return false;
             }
@@ -232,6 +238,7 @@ public final class ShopStock {
             moved += st.getCount() - left.getCount();
             if (!left.isEmpty()) insert(shop, left, false); // put back what didn't fit
         }
+        if (moved > 0) StockChanges.vaultChanged(s);
         return moved;
     }
 
@@ -248,6 +255,7 @@ public final class ShopStock {
             moved += st.getCount() - left.getCount();
             if (!left.isEmpty()) insert(vault, left, false); // put back what didn't fit
         }
+        if (moved > 0) StockChanges.vaultChanged(s);
         return moved;
     }
 }

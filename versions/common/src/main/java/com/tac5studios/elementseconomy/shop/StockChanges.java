@@ -32,6 +32,8 @@ public final class StockChanges {
     private static final Map<String, Location> linked = new HashMap<>();
     private static final Map<UUID, Location> clicks = new HashMap<>();
     private static final Map<UUID, Location> open = new HashMap<>();
+    // Raw vault access bypasses the capability guard. Expand each changed vault once per tick.
+    private static final Map<Location, String> sharedChanges = new HashMap<>();
     private static final Set<Location> changes = ConcurrentHashMap.newKeySet();
     private static final Set<Chunk> loaded = ConcurrentHashMap.newKeySet();
 
@@ -41,6 +43,7 @@ public final class StockChanges {
         linked.clear();
         clicks.clear();
         open.clear();
+        sharedChanges.clear();
         changes.clear();
         loaded.clear();
     }
@@ -82,6 +85,13 @@ public final class StockChanges {
         }
     }
 
+    static void vaultChanged(Shop source) {
+        Location location = linked.get(source.id);
+        if (location != null && vaults.getOrDefault(location, Set.of()).size() > 1) {
+            sharedChanges.put(location, source.id);
+        }
+    }
+
     public static Runnable insertion(Level level, BlockPos pos) {
         Location location = new Location(level.dimension(), pos.immutable());
         return () -> changes.add(location);
@@ -120,8 +130,15 @@ public final class StockChanges {
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) {
         clicks.clear();
-        if (loaded.isEmpty() && changes.isEmpty()) return;
+        if (loaded.isEmpty() && changes.isEmpty() && sharedChanges.isEmpty()) return;
         Set<String> ids = new HashSet<>();
+        sharedChanges.forEach((location, source) -> {
+            // The originating trade or restock already publishes its own change.
+            for (String id : vaults.getOrDefault(location, Set.of())) {
+                if (!id.equals(source)) ids.add(id);
+            }
+        });
+        sharedChanges.clear();
         for (Chunk chunk : loaded) {
             loaded.remove(chunk);
             ids.addAll(chunks.getOrDefault(chunk, Set.of()));
