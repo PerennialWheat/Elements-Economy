@@ -94,39 +94,33 @@ public final class ShopStock {
     /** How many of a type fit (checked by simulating). */
     public static int room(@Nullable IItemHandler h, ItemStack type, int want) {
         if (h == null) return 0;
-        int fit = 0;
+        if (want <= 0 || type.isEmpty()) return 0;
         int max = type.getMaxStackSize();
-        int left = (int) Math.min(want, (long) h.getSlots() * max);
-        List<ItemStack> chunks = new ArrayList<>();
-        while (left > 0) {
-            int n = Math.min(max, left);
-            chunks.add(type.copyWithCount(n));
-            left -= n;
-        }
-        // Work on a copy of the slots so pieces add up (real simulation doesn't carry over between calls).
-        ItemStack[] slots = new ItemStack[h.getSlots()];
-        for (int i = 0; i < slots.length; i++) slots[i] = h.getStackInSlot(i).copy();
-        for (ItemStack c : chunks) {
-            int need = c.getCount();
-            for (int i = 0; i < slots.length && need > 0; i++) {
-                if (!h.isItemValid(i, c)) continue;
-                int limit = Math.min(h.getSlotLimit(i), max);
-                if (slots[i].isEmpty()) {
-                    int put = Math.min(limit, need);
-                    slots[i] = c.copyWithCount(put);
-                    need -= put;
-                } else if (ItemStack.isSameItemSameComponents(slots[i], c)) {
-                    int put = Math.min(limit - slots[i].getCount(), need);
-                    if (put > 0) {
-                        slots[i].grow(put);
-                        need -= put;
-                    }
-                }
+        int slots = h.getSlots();
+        int requested = (int) Math.min(want, (long) slots * max);
+        int tail = requested % max;
+        int full = requested - tail;
+        // All full stacks have identical slot filters. Pack them in one pass, then
+        // count any spare space eligible for the differently sized final stack.
+        ItemStack stack = type.copyWithCount(max);
+        ItemStack last = type.copyWithCount(tail);
+        int remaining = tail;
+        for (int i = 0; i < slots && (full > 0 || remaining > 0); i++) {
+            ItemStack stored = h.getStackInSlot(i);
+            if (!stored.isEmpty() && !ItemStack.isSameItemSameComponents(stored, type)) continue;
+            int space = Math.min(h.getSlotLimit(i), max) - stored.getCount();
+            if (space <= 0) continue;
+            if (full > 0 && h.isItemValid(i, stack)) {
+                int put = Math.min(space, full);
+                full -= put;
+                space -= put;
             }
-            fit += c.getCount() - need;
-            if (need > 0) break;
+            if (space > 0 && remaining > 0 && h.isItemValid(i, last)) {
+                remaining -= Math.min(space, remaining);
+            }
         }
-        return fit;
+        // As before, a partially filled full stack stops insertion before the tail.
+        return requested - full - (full > 0 ? tail : remaining);
     }
 
     // ---------- shop helpers (always past the shop lock) ----------
