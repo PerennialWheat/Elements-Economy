@@ -162,6 +162,16 @@ public final class MoneyCommands {
 
     // ---------- /bal ----------
 
+    private static void showBalance(CommandSourceStack source, Economy economy, UUID player,
+                                    Currency currency, String name) {
+        economy.submitBalance(player, currency).whenCompleteAsync((value, error) -> {
+            if (Economy.get() != economy || (source.getPlayer() != null && source.getPlayer().hasDisconnected())) return;
+            if (error != null) Msg.fail(source, "general.error");
+            else if (name == null) Msg.send(source, "balance.self", "balance", fmt(economy, value));
+            else Msg.send(source, "balance.other", "player", name, "balance", fmt(economy, value));
+        }, source.getServer());
+    }
+
     private static int balSelf(CommandContext<CommandSourceStack> c) {
         Economy e = eco(c.getSource());
         if (e == null) return 0;
@@ -171,7 +181,7 @@ public final class MoneyCommands {
             return 0;
         }
         for (Currency cur : e.activeCurrencies()) {
-            Msg.send(c.getSource(), "balance.self", "balance", fmt(e, e.balance(p.getUUID(), cur)));
+            showBalance(c.getSource(), e, p.getUUID(), cur, null);
         }
         // The bank: digital money from /exchange, when coins are the main currency.
         if (Features.on(Features.CURRENCY_EXCHANGE) && !e.activeCurrencies().contains(e.digitalCurrency())) {
@@ -191,7 +201,7 @@ public final class MoneyCommands {
                 Msg.fail(c.getSource(), "general.player_offline", "player", gp.getName());
                 continue;
             }
-            Msg.send(c.getSource(), "balance.other", "player", gp.getName(), "balance", fmt(e, e.balance(gp.getId(), cur)));
+            showBalance(c.getSource(), e, gp.getId(), cur, gp.getName());
         }
         return 1;
     }
@@ -239,6 +249,27 @@ public final class MoneyCommands {
             Msg.fail(s, "general.bad_amount", "input", input);
             return 0;
         }
+        if (e.deferredPayment(cur)) {
+            e.submitBalance(payer.getUUID(), cur).whenCompleteAsync((have, error) -> {
+                if (payer.hasDisconnected() || Economy.get() != e) return;
+                if (error != null || !e.deferredPayment(cur)) {
+                    Msg.fail(s, "general.error");
+                } else if (have.compareTo(amount) < 0) {
+                    Msg.fail(s, "pay.not_enough", "balance", fmt(e, have));
+                } else if (Features.on(Features.ECO_PAY_TOGGLE) && !Accounts.acceptsPayments(to)) {
+                    Msg.fail(s, "pay.blocked", "player", target.getName());
+                } else if (!Economy.isOnline(to) && (!Features.on(Features.ECO_PAY_OFFLINE) || !Perm.has(s, Perm.PAY_OFFLINE))) {
+                    Msg.fail(s, "general.player_offline", "player", target.getName());
+                } else {
+                    e.submitTransfer(payer.getUUID(), to, amount, Cause.player(payer.getUUID(), note))
+                            .whenCompleteAsync((result, failure) -> {
+                                if (failure != null) Msg.fail(s, "general.error");
+                                else paymentResult(s, payer, target, e, have, result.amount(), result);
+                            }, s.getServer());
+                }
+            }, s.getServer());
+            return 1;
+        }
         Money have = e.balance(payer.getUUID(), cur);
         if (have.compareTo(amount) < 0) {
             Msg.fail(s, "pay.not_enough", "balance", fmt(e, have));
@@ -246,6 +277,12 @@ public final class MoneyCommands {
         }
 
         Result r = e.transfer(payer.getUUID(), to, amount, Cause.player(payer.getUUID(), note));
+        return paymentResult(s, payer, target, e, have, amount, r);
+    }
+
+    private static int paymentResult(CommandSourceStack s, ServerPlayer payer, Profile target,
+                                     Economy e, Money have, Money amount, Result r) {
+        UUID to = target.getId();
         if (!r.success()) {
             failure(s, r, target.getName(), e, have);
             return 0;

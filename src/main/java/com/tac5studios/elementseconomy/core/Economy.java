@@ -522,7 +522,21 @@ public final class Economy implements EconomyService {
         });
     }
 
-    java.util.concurrent.CompletableFuture<Result> submitTransfer(UUID from, UUID to, Money money, Cause cause) {
+    public boolean deferredPayment(Currency currency) {
+        var provider = backend(currency);
+        return provider instanceof CurrencyBackend.AsyncBalances && provider instanceof CurrencyBackend.AsyncTransfers;
+    }
+
+    /** Keep the original server-thread contract for providers without an asynchronous read. */
+    public java.util.concurrent.CompletableFuture<Money> submitBalance(UUID player, Currency currency) {
+        if (backend(currency) instanceof CurrencyBackend.AsyncBalances provider) {
+            var server = ServerLifecycleHooks.getCurrentServer();
+            return provider.balanceAsync(player).thenApplyAsync(currency::of, server).toCompletableFuture();
+        }
+        return java.util.concurrent.CompletableFuture.completedFuture(balance(player, currency));
+    }
+
+    public java.util.concurrent.CompletableFuture<Result> submitTransfer(UUID from, UUID to, Money money, Cause cause) {
         var backend = backend(money.currency());
         if (!(backend instanceof CurrencyBackend.AsyncTransfers provider)) {
             return java.util.concurrent.CompletableFuture.completedFuture(transfer(from, to, money, cause));

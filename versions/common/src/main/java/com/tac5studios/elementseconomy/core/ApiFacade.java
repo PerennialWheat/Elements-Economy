@@ -255,7 +255,7 @@ final class ApiFacade implements EconomyService {
         return eco.isCurrencyItem(stack);
     }
 
-    // Async calls run on the server thread so backends stay safe.
+    // Enter providers on the server thread. Opt-in providers may defer reads and transfers.
 
     private static <T> CompletableFuture<T> onServer(java.util.function.Supplier<T> job) {
         var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
@@ -265,7 +265,9 @@ final class ApiFacade implements EconomyService {
 
     @Override
     public CompletableFuture<Money> balanceAsync(UUID player, Currency currency) {
-        return async() ? onServer(() -> balance(player, currency)) : CompletableFuture.completedFuture(currency.zero());
+        if (!async()) return CompletableFuture.completedFuture(currency.zero());
+        return onServer(() -> read() ? eco.submitBalance(player, currency)
+                : CompletableFuture.completedFuture(currency.zero())).thenCompose(result -> result);
     }
 
     @Override
