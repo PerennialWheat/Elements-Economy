@@ -34,6 +34,9 @@ public final class StockChanges {
     private static final Map<UUID, Location> open = new HashMap<>();
     // Raw vault access bypasses the capability guard. Expand each changed vault once per tick.
     private static final Map<Location, String> sharedChanges = new HashMap<>();
+    // A network may drain an input buffer after the guarded insertion.
+    // Verify once after the last edit, without polling idle inventories.
+    private static final LinkedHashMap<Location, Long> verify = new LinkedHashMap<>();
     private static final Set<Location> changes = ConcurrentHashMap.newKeySet();
     private static final Set<Chunk> loaded = ConcurrentHashMap.newKeySet();
 
@@ -44,6 +47,7 @@ public final class StockChanges {
         clicks.clear();
         open.clear();
         sharedChanges.clear();
+        verify.clear();
         changes.clear();
         loaded.clear();
     }
@@ -127,10 +131,19 @@ public final class StockChanges {
         if (location != null) changes.add(location);
     }
 
+    private static void collect(Location location, Set<String> ids) {
+        Shop shop = Shops.at(location.dimension(), location.pos());
+        if (shop != null) ids.add(shop.id);
+        ids.addAll(vaults.getOrDefault(location, Set.of()));
+    }
+
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) {
         clicks.clear();
-        if (loaded.isEmpty() && changes.isEmpty() && sharedChanges.isEmpty()) return;
+        boolean idle = loaded.isEmpty() && changes.isEmpty() && sharedChanges.isEmpty();
+        if (idle && verify.isEmpty()) return;
+        long now = event.getServer().overworld().getGameTime();
+        if (idle && verify.firstEntry().getValue() > now) return;
         Set<String> ids = new HashSet<>();
         sharedChanges.forEach((location, source) -> {
             // The originating trade or restock already publishes its own change.
@@ -145,9 +158,11 @@ public final class StockChanges {
         }
         for (Location location : changes) {
             changes.remove(location);
-            Shop shop = Shops.at(location.dimension(), location.pos());
-            if (shop != null) ids.add(shop.id);
-            ids.addAll(vaults.getOrDefault(location, Set.of()));
+            collect(location, ids);
+            verify.putLast(location, now + 40);
+        }
+        while (!verify.isEmpty() && verify.firstEntry().getValue() <= now) {
+            collect(verify.pollFirstEntry().getKey(), ids);
         }
         for (String id : ids) {
             Shop shop = Shops.get(id);
