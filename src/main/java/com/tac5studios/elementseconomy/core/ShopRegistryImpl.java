@@ -149,13 +149,14 @@ public final class ShopRegistryImpl implements ShopRegistry {
             int inVault = 0;
             int available = 0;
             int room = 0;
+            int capacity = 0;
             if (r.item != null) {
                 inShop = ShopStock.countShop(level, s, r);
                 inVault = ShopStock.countVault(level, s, r);
-                if (r.buyListed()) available = ShopStock.available(level, s, r);
-                if (r.sellListed()) room = ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
+                if (r.buyListed()) available = ShopStock.available(inShop, inVault);
+                capacity = ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
+                if (r.sellListed()) room = capacity;
             }
-            int capacity = r.item == null ? 0 : ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
             offers.add(new OfferStock(r.key, inShop, inVault, available, room, capacity));
         }
         return new StockSnapshot(s.id, Instant.now(), offers);

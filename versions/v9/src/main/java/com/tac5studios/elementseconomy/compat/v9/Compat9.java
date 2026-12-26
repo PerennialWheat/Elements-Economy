@@ -81,7 +81,7 @@ public class Compat9 extends Compat6 {
         e.registerBlock(Capabilities.Item.BLOCK, (level, pos, state, be, side) -> {
             if (!ShopCapabilities.locked(level, pos, state, be)) return null;
             ResourceHandler<ItemResource> inner = ShopContainers.raw(() -> handler(level, pos, state, be, ShopContainers.container(level, pos, state, be)));
-            return inner == null ? null : new Guarded(inner);
+            return inner == null ? null : new Guarded(inner, com.tac5studios.elementseconomy.shop.StockChanges.insertion(level, ShopCapabilities.controller(be, pos)));
         }, blocks);
     }
 
@@ -146,7 +146,7 @@ public class Compat9 extends Compat6 {
     /** Insert allowed, extract blocked. */
     @javax.annotation.ParametersAreNonnullByDefault
     @net.minecraft.MethodsReturnNonnullByDefault
-    record Guarded(ResourceHandler<ItemResource> inner) implements ResourceHandler<ItemResource> {
+    record Guarded(ResourceHandler<ItemResource> inner, Runnable changed) implements ResourceHandler<ItemResource> {
         public int size() {
             return inner.size();
         }
@@ -168,7 +168,10 @@ public class Compat9 extends Compat6 {
         }
 
         public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
-            return inner.insert(index, resource, amount, transaction);
+            int accepted = inner.insert(index, resource, amount, transaction);
+            // Re-read on the next tick after the transaction commits or rolls back.
+            if (accepted > 0) changed.run();
+            return accepted;
         }
 
         public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {

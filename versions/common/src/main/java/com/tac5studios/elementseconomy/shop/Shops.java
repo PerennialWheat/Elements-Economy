@@ -49,6 +49,7 @@ public final class Shops {
         complete = false;
         BY_ID.clear();
         BY_POS.clear();
+        StockChanges.clear();
         registries = e.getServer().registryAccess();
         if (!Storage.running()) return;
         boolean valid = Storage.get().snapshotComplete(Collections.PLAYER_SHOPS);
@@ -85,6 +86,7 @@ public final class Shops {
         complete = false;
         BY_ID.clear();
         BY_POS.clear();
+        StockChanges.clear();
     }
 
     public static HolderLookup.Provider registries() {
@@ -93,6 +95,7 @@ public final class Shops {
 
     private static void index(Shop s) {
         BY_ID.put(s.id, s);
+        StockChanges.index(s);
         Map<Long, String> m = BY_POS.computeIfAbsent(s.dimension, k -> new ConcurrentHashMap<>());
         for (BlockPos p : s.positions) m.put(p.asLong(), s.id);
     }
@@ -147,6 +150,7 @@ public final class Shops {
 
     public static void remove(Shop s) {
         BY_ID.remove(s.id);
+        StockChanges.remove(s);
         ShopDisplays.remove(s.id);
         Map<Long, String> m = BY_POS.get(s.dimension);
         if (m != null) for (BlockPos p : s.positions) m.remove(p.asLong());
@@ -159,6 +163,7 @@ public final class Shops {
     public static void reindex(Shop s, List<BlockPos> newPositions) {
         Map<Long, String> m = BY_POS.computeIfAbsent(s.dimension, k -> new ConcurrentHashMap<>());
         for (BlockPos p : s.positions) m.remove(p.asLong());
+        StockChanges.remove(s);
         s.positions.clear();
         s.positions.addAll(newPositions);
         index(s);
@@ -171,6 +176,7 @@ public final class Shops {
         for (ShopRow r : s.rows.values()) {
             if (r.item != null && registries != null) r.itemJson = ItemData.write(r.item, registries);
         }
+        StockChanges.link(s);
         Storage.get().put(Collections.PLAYER_SHOPS, s.id, s.toJson());
         Storage.moneyChanged();
     }

@@ -54,7 +54,7 @@ public final class ShopCapabilities {
     }
 
     /** The controller block of a multiblock (Create vaults), or the block itself. */
-    static BlockPos controller(@Nullable BlockEntity be, BlockPos pos) {
+    public static BlockPos controller(@Nullable BlockEntity be, BlockPos pos) {
         if (be == null) return pos;
         try {
             if (Reflect.hasMethod(be.getClass().getName(), "getController", 0)) {

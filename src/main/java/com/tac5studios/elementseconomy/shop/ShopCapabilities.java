@@ -56,11 +56,11 @@ public final class ShopCapabilities {
         boolean vault = !shop && state.is(ShopContainers.STOCK_VAULTS) && StockVaults.isLinked(level, controller(be, pos));
         if (!shop && !vault) return null;
         IItemHandler inner = ShopContainers.raw(level, pos);
-        return inner == null ? null : new Guarded(inner);
+        return inner == null ? null : new Guarded(inner, com.tac5studios.elementseconomy.shop.StockChanges.insertion(level, ShopCapabilities.controller(be, pos)));
     }
 
     /** The controller block of a multiblock (Create vaults), or the block itself. */
-    static BlockPos controller(@Nullable BlockEntity be, BlockPos pos) {
+    public static BlockPos controller(@Nullable BlockEntity be, BlockPos pos) {
         if (be == null) return pos;
         try {
             if (Reflect.hasMethod(be.getClass().getName(), "getController", 0)) {
@@ -74,7 +74,7 @@ public final class ShopCapabilities {
     }
 
     /** Insert allowed, extract blocked. */
-    private record Guarded(IItemHandler inner) implements IItemHandler {
+    private record Guarded(IItemHandler inner, Runnable changed) implements IItemHandler {
         public int getSlots() {
             return inner.getSlots();
         }
@@ -84,7 +84,10 @@ public final class ShopCapabilities {
         }
 
         public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-            return inner.insertItem(slot, stack, simulate);
+            int before = stack.getCount();
+            ItemStack rest = inner.insertItem(slot, stack, simulate);
+            if (!simulate && rest.getCount() < before) changed.run();
+            return rest;
         }
 
         public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {

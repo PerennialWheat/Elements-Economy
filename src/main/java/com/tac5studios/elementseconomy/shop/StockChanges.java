@@ -1,0 +1,140 @@
+package com.tac5studios.elementseconomy.shop;
+
+import com.tac5studios.elementseconomy.ElementsEconomy;
+import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Defer inventory reads until the edit is complete. Never retain a level or a menu. */
+@EventBusSubscriber(modid = ElementsEconomy.MOD_ID, value = Dist.DEDICATED_SERVER)
+public final class StockChanges {
+    private StockChanges() {}
+
+    private record Chunk(ResourceKey<Level> dimension, int x, int z) {}
+    private record Location(ResourceKey<Level> dimension, BlockPos pos) {
+        Chunk chunk() { return new Chunk(dimension, pos.getX() >> 4, pos.getZ() >> 4); }
+    }
+
+    private static final Map<Chunk, Set<String>> chunks = new HashMap<>();
+    private static final Map<Location, Set<String>> vaults = new HashMap<>();
+    private static final Map<String, Location> linked = new HashMap<>();
+    private static final Map<UUID, Location> clicks = new HashMap<>();
+    private static final Map<UUID, Location> open = new HashMap<>();
+    private static final Set<Location> changes = ConcurrentHashMap.newKeySet();
+    private static final Set<Chunk> loaded = ConcurrentHashMap.newKeySet();
+
+    static void clear() {
+        chunks.clear();
+        vaults.clear();
+        linked.clear();
+        clicks.clear();
+        open.clear();
+        changes.clear();
+        loaded.clear();
+    }
+
+    static void index(Shop shop) {
+        indexPositions(shop);
+        link(shop);
+    }
+
+    private static void indexPositions(Shop shop) {
+        for (BlockPos pos : shop.positions) {
+            chunks.computeIfAbsent(new Location(shop.dimension, pos).chunk(), k -> new HashSet<>()).add(shop.id);
+        }
+    }
+
+    static void link(Shop shop) {
+        Location next = shop.vault == null ? null : new Location(shop.dimension, shop.vault);
+        if (Objects.equals(linked.get(shop.id), next)) return;
+        remove(shop);
+        indexPositions(shop);
+        if (next != null) {
+            linked.put(shop.id, next);
+            vaults.computeIfAbsent(next, k -> new HashSet<>()).add(shop.id);
+            chunks.computeIfAbsent(next.chunk(), k -> new HashSet<>()).add(shop.id);
+        }
+    }
+
+    private static <K> void forget(Map<K, Set<String>> map, K key, String id) {
+        Set<String> ids = map.get(key);
+        if (ids != null && ids.remove(id) && ids.isEmpty()) map.remove(key);
+    }
+
+    static void remove(Shop shop) {
+        for (BlockPos pos : shop.positions) forget(chunks, new Location(shop.dimension, pos).chunk(), shop.id);
+        Location old = linked.remove(shop.id);
+        if (old != null) {
+            forget(chunks, old.chunk(), shop.id);
+            forget(vaults, old, shop.id);
+        }
+    }
+
+    public static Runnable insertion(Level level, BlockPos pos) {
+        Location location = new Location(level.dimension(), pos.immutable());
+        return () -> changes.add(location);
+    }
+
+    @SubscribeEvent
+    public static void onLoad(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            var pos = event.getChunk().getPos();
+            loaded.add(new Chunk(level.dimension(), pos.getMinBlockX() >> 4, pos.getMinBlockZ() >> 4));
+        }
+    }
+
+    @SubscribeEvent
+    public static void click(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        BlockPos pos = event.getPos();
+        Location location = new Location(level.dimension(), Shops.isShop(level, pos)
+                ? pos : ShopCapabilities.controller(level.getBlockEntity(pos), pos));
+        if (Shops.isShop(level, pos) || vaults.containsKey(location)) clicks.put(event.getEntity().getUUID(), location);
+    }
+
+    @SubscribeEvent
+    public static void opened(PlayerContainerEvent.Open event) {
+        UUID id = event.getEntity().getUUID();
+        Location location = clicks.remove(id);
+        if (location != null) open.put(id, location);
+    }
+
+    @SubscribeEvent
+    public static void closed(PlayerContainerEvent.Close event) {
+        Location location = open.remove(event.getEntity().getUUID());
+        if (location != null) changes.add(location);
+    }
+
+    @SubscribeEvent
+    public static void tick(ServerTickEvent.Post event) {
+        clicks.clear();
+        if (loaded.isEmpty() && changes.isEmpty()) return;
+        Set<String> ids = new HashSet<>();
+        for (Chunk chunk : loaded) {
+            loaded.remove(chunk);
+            ids.addAll(chunks.getOrDefault(chunk, Set.of()));
+        }
+        for (Location location : changes) {
+            changes.remove(location);
+            Shop shop = Shops.at(location.dimension(), location.pos());
+            if (shop != null) ids.add(shop.id);
+            ids.addAll(vaults.getOrDefault(location, Set.of()));
+        }
+        for (String id : ids) {
+            Shop shop = Shops.get(id);
+            if (shop != null) ShopEvents.updated(shop, ShopUpdatedEvent.Change.STOCK_CHANGED, null, null);
+        }
+    }
+}

@@ -96,6 +96,7 @@ public final class ShopDisplays {
                 if (f != null) discard(f);
                 continue;
             }
+            if (level.players().isEmpty()) continue;
             Front f = FRONTS.computeIfAbsent(s.id, k -> new Front());
             try {
                 update(level, s, f, showItem && s.hologram, showSign);
@@ -172,11 +173,11 @@ public final class ShopDisplays {
     private static void update(ServerLevel level, Shop s, Front f, boolean showItem, boolean showSign) {
         Vec3 top = top(s);
         double itemScale = ShopSettingsImpl.previewScale();
-        Status status = status(level, s);
+        List<ShopRow> rows = s.open && (showItem || showSign) ? featured(level, s) : List.of();
+        Status status = !s.open ? Status.CLOSED : rows.isEmpty() ? Status.EMPTY : Status.OPEN;
 
         // Floating item
         if (showItem) {
-            List<ShopRow> rows = featured(level, s);
             ItemStack shown = ItemStack.EMPTY;
             if (!rows.isEmpty() && status != Status.CLOSED) {
                 f.cycle = (f.cycle + 1) % (rows.size() * ShopConfig.DISPLAY_CYCLE.get());
@@ -220,27 +221,21 @@ public final class ShopDisplays {
 
     enum Status { OPEN, CLOSED, EMPTY }
 
-    static Status status(ServerLevel level, Shop s) {
-        if (!s.open) return Status.CLOSED;
-        return featured(level, s).isEmpty() ? Status.EMPTY : Status.OPEN;
-    }
-
     /** Rows a customer could trade right now on at least one side. */
     private static List<ShopRow> featured(ServerLevel level, Shop s) {
         List<ShopRow> out = new ArrayList<>();
         for (ShopRow r : s.rows.values()) {
             if (!r.listed()) continue;
             boolean buyOk = r.buyListed() && ShopStock.available(level, s, r) >= r.per;
-            boolean sellOk = r.sellListed() && r.wantedLeft() >= r.per && canPay(level, s, r)
-                    && ShopStock.roomForSold(level, s, r, r.per) >= r.per;
-            if (buyOk || sellOk) out.add(r);
+            // A buyable offer is already featured. Paid sell quotes include room checks.
+            if (buyOk || (r.sellListed() && r.wantedLeft() >= r.per && canPay(level, s, r))) out.add(r);
         }
         return out;
     }
 
     private static boolean canPay(ServerLevel level, Shop s, ShopRow r) {
         if (r.sellPrice == null) return false;
-        if (r.sellPrice.signum() <= 0) return true;
+        if (r.sellPrice.signum() <= 0) return s.admin || ShopStock.roomForSold(level, s, r, r.per) >= r.per;
         return ShopTrade.sellableItems(level, s, r, new java.util.UUID(0L, 0L)) >= r.per;
     }
 

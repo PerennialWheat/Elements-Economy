@@ -159,6 +159,12 @@ public final class ShopStock {
         return n;
     }
 
+    /** Combine counts already measured for a registry snapshot. */
+    public static int available(int inShop, int inVault) {
+        return Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)
+                ? inShop + Math.min(Integer.MAX_VALUE - inShop, inVault) : inShop;
+    }
+
     /** Takes n for a sale: shop first, then the vault. */
     public static List<ItemStack> takeForSale(Level level, Shop s, ShopRow r, int n) {
         List<ItemStack> out = extract(shop(level, s), r.item, n);

@@ -153,7 +153,7 @@ public class Compat3 implements Compat {
         e.registerBlock(Capabilities.ItemHandler.BLOCK, (level, pos, state, be, side) -> {
             if (!ShopCapabilities.locked(level, pos, state, be)) return null;
             IItemHandler inner = ShopContainers.raw(() -> handler(level, pos, state, be, ShopContainers.container(level, pos, state, be)));
-            return inner == null ? null : new Guarded(inner);
+            return inner == null ? null : new Guarded(inner, com.tac5studios.elementseconomy.shop.StockChanges.insertion(level, ShopCapabilities.controller(be, pos)));
         }, blocks);
     }
 
@@ -194,7 +194,7 @@ public class Compat3 implements Compat {
     /** Insert allowed, extract blocked. */
     @javax.annotation.ParametersAreNonnullByDefault
     @net.minecraft.MethodsReturnNonnullByDefault
-    public record Guarded(IItemHandler inner) implements IItemHandler {
+    public record Guarded(IItemHandler inner, Runnable changed) implements IItemHandler {
         public int getSlots() {
             return inner.getSlots();
         }
@@ -204,7 +204,10 @@ public class Compat3 implements Compat {
         }
 
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            return inner.insertItem(slot, stack, simulate);
+            int before = stack.getCount();
+            ItemStack rest = inner.insertItem(slot, stack, simulate);
+            if (!simulate && rest.getCount() < before) changed.run();
+            return rest;
         }
 
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
