@@ -407,6 +407,12 @@ public final class Economy implements EconomyService {
                 .setScale(0, RoundingMode.CEILING).toBigInteger();
     }
 
+    /** Item currencies may need both inventory and bank, so keep their existing calculation. */
+    public java.util.Optional<java.util.concurrent.CompletionStage<BigInteger>> previewBalance(UUID player, Currency currency) {
+        CurrencyBackend b = backend(currency);
+        return b == null || bankPays(currency) ? java.util.Optional.empty() : b.previewBalance(player);
+    }
+
     /**
      * What a player can spend on items in this currency: the currency items they carry, plus their bank when
      * paying from the bank is on. Same as {@link #balance} otherwise.

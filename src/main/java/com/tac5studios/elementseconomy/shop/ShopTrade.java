@@ -123,7 +123,7 @@ public final class ShopTrade {
         return new ShopSaleReceipt(sale, sale.total(), tax, reference, postTradeStock, Instant.now(), handlerId);
     }
 
-    private static Money maxSpend(ShopSaleHandler handler, ShopSale provisional) {
+    static Money maxSpend(ShopSaleHandler handler, ShopSale provisional) {
         try {
             return handler.maxSpend(provisional);
         } catch (RuntimeException ex) {
@@ -393,6 +393,11 @@ public final class ShopTrade {
 
     /** SELL: items the shop can pay for, for display checks that have no customer player at hand. */
     public static int sellableItems(ServerLevel level, Shop s, ShopRow r, UUID customer) {
+        return sellableItems(level, s, r, customer, ShopTrade::maxSpend);
+    }
+
+    static int sellableItems(ServerLevel level, Shop s, ShopRow r, UUID customer,
+                             java.util.function.BiFunction<ShopSaleHandler, ShopSale, Money> limit) {
         Economy e = Economy.get();
         Optional<Currency> cur = currency(r);
         if (e == null || level == null || cur.isEmpty() || r.item == null || r.item.isEmpty() || r.sellPrice == null) {
@@ -413,7 +418,7 @@ public final class ShopTrade {
         ShopSaleHandler handler = e.saleHandlerFor(provisional);
         int affordable;
         if (handler != null) {
-            Money max = maxSpend(handler, provisional);
+            Money max = limit.apply(handler, provisional);
             affordable = max == null ? cap
                     : (max.currency().id().equals(cur.get().id())
                         ? ShopSaleMath.affordableItems(max.amount(), r.sellPrice, r.per, cap) : 0);

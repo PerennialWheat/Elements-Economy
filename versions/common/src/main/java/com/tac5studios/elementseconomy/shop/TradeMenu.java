@@ -7,7 +7,7 @@ import com.tac5studios.elementseconomy.messages.Msg;
 import com.tac5studios.elementseconomy.ui.Button;
 import com.tac5studios.elementseconomy.ui.ConfirmMenu;
 import com.tac5studios.elementseconomy.ui.Icons;
-import com.tac5studios.elementseconomy.ui.PagedMenu;
+import com.tac5studios.elementseconomy.ui.TradeTable;
 import com.tac5studios.elementseconomy.ui.PriceIcons;
 import com.tac5studios.elementseconomy.ui.TextInput;
 import com.tac5studios.elementsvault.Currency;
@@ -32,7 +32,7 @@ import java.util.Optional;
  * keeping the locked layout: 1 stock/wanted, 2 item, 3 filler, 4-5 price, 6 filler,
  * 7 amount, 8 Buy/Sell, 9 filler.
  */
-public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
+public final class TradeMenu extends TradeTable<TradeMenu.Entry> {
 
     /** One side of a row. */
     public record Entry(ShopRow row, ShopType side) {}
@@ -115,7 +115,8 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
 
     /** SELL: how many more the shop takes (wanted, funds and room). Never shown as money. */
     private int canBuyMore(ShopRow r) {
-        return ShopTrade.sellableItems(shop, r, viewer);
+        return ShopTrade.sellableItems(ShopTrade.level(viewer, shop), shop, r, viewer.getUUID(),
+                (handler, sale) -> previewLimit(handler, sale, () -> ShopTrade.maxSpend(handler, sale)));
     }
 
     /** Chosen bundles, capped by what's possible (0 = none possible). */
@@ -141,7 +142,7 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         int items = bundles * r.per;
         Money each = cur.get().of(price);
         Money total = bundles > 0 ? each.multiply(bundles) : cur.get().zero();
-        Money balance = eco.spendable(viewer.getUUID(), cur.get());
+        Money balance = preview(eco, cur.get(), true);
 
         // 1: stock / wanted
         List<Component> t1 = new ArrayList<>();
@@ -230,15 +231,15 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
             act = Icons.named(possible ? Items.LIME_CONCRETE : Items.GRAY_CONCRETE, Msg.menu("menu.buy"));
             t8.add(Msg.menu("shop_menu.buy_line", "count", items, "item", r.item.getHoverName().getString()));
             t8.add(Msg.menu("shop_menu.total", "amount", free ? priceText : eco.format(total)));
-            t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
-            if (balance.compareTo(total) >= 0) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.subtract(total))));
-            else t8.add(Msg.menu("menu.not_enough"));
+            t8.add(Msg.menu("menu.balance_now", "balance", label(eco, balance)));
+            if (balance != null && balance.compareTo(total) >= 0) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.subtract(total))));
+            else if (balance != null) t8.add(Msg.menu("menu.not_enough"));
         } else {
             act = Icons.named(possible ? Items.GOLD_BLOCK : Items.GRAY_CONCRETE, Msg.menu("menu.sell"));
             t8.add(Msg.menu("shop_menu.sell_line", "count", items, "item", r.item.getHoverName().getString()));
             t8.add(Msg.menu(payoutLabel, "amount", free ? priceText : eco.format(total)));
-            t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
-            if (!external) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
+            t8.add(Msg.menu("menu.balance_now", "balance", label(eco, balance)));
+            if (!external && balance != null) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
         }
         t8.add(Msg.menu("menu.click_confirm"));
         if (tips) Icons.addLore(act, t8);
@@ -293,7 +294,7 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
             if (e != null && e.primaryCurrency() != null) {
                 Currency cur = e.primaryCurrency();
                 navButton(4, Button.display(Icons.named(cur.icon().getItem(),
-                        Msg.menu("menu.balance", "balance", e.format(e.balance(viewer.getUUID(), cur))))));
+                        Msg.menu("menu.balance", "balance", label(e, preview(e, cur, false))))));
             }
         }
     }

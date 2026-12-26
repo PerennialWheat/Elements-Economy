@@ -9,7 +9,7 @@ import com.tac5studios.elementseconomy.shop.ShopType;
 import com.tac5studios.elementseconomy.ui.Button;
 import com.tac5studios.elementseconomy.ui.ConfirmMenu;
 import com.tac5studios.elementseconomy.ui.Icons;
-import com.tac5studios.elementseconomy.ui.PagedMenu;
+import com.tac5studios.elementseconomy.ui.TradeTable;
 import com.tac5studios.elementseconomy.ui.PriceIcons;
 import com.tac5studios.elementseconomy.ui.TextInput;
 import com.tac5studios.elementsvault.Currency;
@@ -31,7 +31,7 @@ import java.util.Optional;
  * Customer screen of a server shop. Each row with both prices appears once per side,
  * using the same locked layout as player shops.
  */
-public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
+public final class ServerTradeMenu extends TradeTable<ServerTradeMenu.Entry> {
 
     /** One side of a row. */
     public record Entry(ServerRow row, ShopType side) {}
@@ -102,7 +102,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
         int items = bundles * per;
         Money each = cur.get().of(ServerShopTrade.price(r, viewer.getUUID(), side));
         Money total = bundles > 0 ? each.multiply(bundles) : cur.get().zero();
-        Money balance = eco.spendable(viewer.getUUID(), cur.get());
+        Money balance = preview(eco, cur.get(), true);
         int left = side == ShopType.BUY ? ServerShopTrade.stockLeft(r) : ServerShopTrade.buybackLeft(r);
 
         // 1: stock / wanted
@@ -178,16 +178,16 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
             act = Icons.named(possible ? Items.LIME_CONCRETE : Items.GRAY_CONCRETE, Msg.menu("menu.buy"));
             t8.add(Msg.menu("shop_menu.buy_line", "count", items, "item", itemName));
             t8.add(Msg.menu("shop_menu.total", "amount", free ? priceText : eco.format(total)));
-            t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
-            t8.add(balance.compareTo(total) >= 0
+            t8.add(Msg.menu("menu.balance_now", "balance", label(eco, balance)));
+            if (balance != null) t8.add(balance.compareTo(total) >= 0
                     ? Msg.menu("menu.balance_after", "balance", eco.format(balance.subtract(total)))
                     : Msg.menu("menu.not_enough"));
         } else {
             act = Icons.named(possible ? Items.GOLD_BLOCK : Items.GRAY_CONCRETE, Msg.menu("menu.sell"));
             t8.add(Msg.menu("shop_menu.sell_line", "count", items, "item", itemName));
             t8.add(Msg.menu(payoutLabel, "amount", free ? priceText : eco.format(total)));
-            t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
-            if (!external) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
+            t8.add(Msg.menu("menu.balance_now", "balance", label(eco, balance)));
+            if (!external && balance != null) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
         }
         t8.add(Msg.menu("menu.click_confirm"));
         if (tips) Icons.addLore(act, t8);
@@ -238,7 +238,7 @@ public final class ServerTradeMenu extends PagedMenu<ServerTradeMenu.Entry> {
             if (e != null && e.primaryCurrency() != null) {
                 Currency cur = e.primaryCurrency();
                 navButton(4, Button.display(Icons.named(cur.icon().getItem(),
-                        Msg.menu("menu.balance", "balance", e.format(e.balance(viewer.getUUID(), cur))))));
+                        Msg.menu("menu.balance", "balance", label(e, preview(e, cur, false))))));
             }
         }
     }
