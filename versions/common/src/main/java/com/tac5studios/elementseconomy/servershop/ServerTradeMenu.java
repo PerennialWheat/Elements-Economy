@@ -98,6 +98,7 @@ public final class ServerTradeMenu extends TradeTable<ServerTradeMenu.Entry> {
         if (eco == null || cur.isEmpty()) return;
         boolean tips = Features.on(Features.UI_TOOLTIPS);
         int bundles = bundles(e);
+        ItemStack expectedItem = r.item.copy();
         int per = r.per;
         int items = bundles * per;
         Money each = cur.get().of(ServerShopTrade.price(r, viewer.getUUID(), side));
@@ -199,8 +200,7 @@ public final class ServerTradeMenu extends TradeTable<ServerTradeMenu.Entry> {
                     Msg.send(who, "shop.price_changed");
                     return;
                 }
-                ServerShopTrade.trade(who, shop, r, bundles, side);
-                open(who);
+                ServerShopTrade.confirm(who, shop, r, bundles, side, each, expectedItem, () -> open(who));
             }, this::open);
         }));
         set(row, 8, Button.display(Icons.filler()));

@@ -285,6 +285,8 @@ final class ApiFacade implements EconomyService {
 
     @Override
     public CompletableFuture<Result> transferAsync(UUID from, UUID to, Money money, Cause cause) {
-        return async() ? onServer(() -> transfer(from, to, money, cause)) : CompletableFuture.completedFuture(off(money));
+        if (!async()) return CompletableFuture.completedFuture(off(money));
+        return onServer(() -> write() ? eco.submitTransfer(from, to, money, cause)
+                : CompletableFuture.completedFuture(off(money))).thenCompose(result -> result);
     }
 }

@@ -522,6 +522,59 @@ public final class Economy implements EconomyService {
         });
     }
 
+    java.util.concurrent.CompletableFuture<Result> submitTransfer(UUID from, UUID to, Money money, Cause cause) {
+        var backend = backend(money.currency());
+        if (!(backend instanceof CurrencyBackend.AsyncTransfers provider)) {
+            return java.util.concurrent.CompletableFuture.completedFuture(transfer(from, to, money, cause));
+        }
+        var server = ServerLifecycleHooks.getCurrentServer();
+        var result = new java.util.concurrent.CompletableFuture<Result>();
+        Result bad = from.equals(to) ? Result.fail(Result.Reason.NOT_SUPPORTED, money, Component.literal("Same player"))
+                : check(to, money);
+        if (bad == null) bad = check(from, money);
+        if (bad != null || money.isZero()) {
+            result.complete(bad != null ? bad : Result.fail(Result.Reason.INVALID_AMOUNT, money));
+            return result;
+        }
+        boolean events = Features.on(Features.API, Features.API_EVENTS);
+        var type = TransactionEvent.Type.TRANSFER;
+        Money adjusted = money;
+        if (events) {
+            var pre = NeoForge.EVENT_BUS.post(new TransactionEvent.Pre(type, from, to, money, cause));
+            if (pre.isCanceled()) {
+                result.complete(Result.fail(Result.Reason.CANCELLED, money, Component.literal("Cancelled")));
+                return result;
+            }
+            adjusted = pre.amount();
+        }
+        Money amount = adjusted;
+        if (amount.isNegative() || amount.isZero()) {
+            result.complete(Result.fail(Result.Reason.INVALID_AMOUNT, amount));
+        } else if (!backend.canDeposit(to, amount.amount())) {
+            result.complete(Result.fail(Result.Reason.OFFLINE_NOT_SUPPORTED, amount));
+        } else {
+            return provider.transferAsync(from, to, amount.amount(), cause).thenApplyAsync(receipt -> {
+                Result paid = receipt.result();
+                try {
+                    if (paid.success()) {
+                        log(type, from, to, amount, cause);
+                        history(type, from, to, amount, cause);
+                        if (events) {
+                            NeoForge.EVENT_BUS.post(new TransactionEvent.Post(type, from, to, amount, cause, paid));
+                            NeoForge.EVENT_BUS.post(new BalanceChangedEvent(from, paid.before(), paid.after()));
+                            var after = receipt.recipientAfter();
+                            NeoForge.EVENT_BUS.post(new BalanceChangedEvent(to, after.subtract(amount), after));
+                        }
+                    }
+                } catch (RuntimeException ex) {
+                    ElementsEconomy.LOGGER.error("[Economy] Transfer committed but notification failed.", ex);
+                }
+                return paid;
+            }, server).toCompletableFuture();
+        }
+        return result;
+    }
+
     /** Runs one change with checks, events, log and history around it. */
     private Result change(TransactionEvent.Type type, UUID player, UUID other, Money money, Cause cause, Function<Money, Result> op) {
         if (money.isNegative() || (type != TransactionEvent.Type.SET && money.isZero())) {

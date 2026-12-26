@@ -193,6 +193,30 @@ public final class ShopTrade {
 
     /** Player buys {@code bundles} bundles from a row's buy side. */
     public static boolean buy(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen) {
+        return buy(p, s, r, bundles, seen, null);
+    }
+
+    static void confirm(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen, ItemStack expected, Runnable reopen) {
+        var cur = currency(r);
+        if (cur.isEmpty() || !seen.matches(r) || r.per <= 0 || bundles <= 0 || bundles > Integer.MAX_VALUE / r.per) return;
+        int requested = bundles * r.per;
+        var each = cur.get().of(seen.price());
+        var offer = sale(s, UUID.randomUUID(), seen.side(), r, requested, requested, each, each.multiply(bundles),
+                p.getUUID(), Cause.shop(s.id, p.getUUID()));
+        boolean admin = s.admin;
+        var owner = s.owner;
+        var vault = s.vault;
+        DeferredTrade.start(p, offer, () -> TradeMenu.near(p, s) && s.open && s.rows.get(r.key) == r
+                        && admin == s.admin && owner.equals(s.owner) && seen.matches(r)
+                        && java.util.Objects.equals(vault, s.vault) && ItemStack.isSameItemSameComponents(expected, r.item)
+                        && (seen.side() == ShopType.BUY ? r.buyListed() : r.sellListed()),
+                ticket -> {
+                    if (seen.side() == ShopType.BUY) buy(p, s, r, bundles, seen, ticket);
+                    else sell(p, s, r, bundles, seen, ticket);
+                }, reopen);
+    }
+
+    private static boolean buy(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen, DeferredTrade ticket) {
         if (Shops.get(s.id) != s || s.rows.get(r.key) != r || seen.side != ShopType.BUY || !seen.matches(r)) {
             Msg.send(p, "shop.price_changed");
             return false;
@@ -218,7 +242,8 @@ public final class ShopTrade {
         if (r.dailyLimit > 0 && Features.on(Features.PS_DAILY_LIMITS)) {
             dailyRoom = Math.max(0, r.dailyLimit - ShopDaily.used(s, r, p.getUUID()));
         }
-        Money have = e.spendable(p.getUUID(), cur.get());
+        Money have = price.signum() == 0 ? cur.get().zero()
+            : ticket == null ? e.spendable(p.getUUID(), cur.get()) : ticket.limit();
         int affordable = ShopSaleMath.affordableItems(have.amount(), price, r.per, requested);
         int room = ShopStock.room(inventory(p), r.item, requested);
         int fill = partial ? Math.min(requested, Math.min(available, Math.min(dailyRoom, Math.min(affordable, room)))) : requested;
@@ -261,55 +286,35 @@ public final class ShopTrade {
         if (!firePre(p, sale)) return false;
         ShopSaleHandler handler = freePrice ? null : e.saleHandlerFor(sale);
 
+        if (ticket != null) {
+            boolean wasAdmin = s.admin;
+            var previousOwner = s.owner;
+            return ticket.submit(handler, sale, () -> {
+                if (ShopStock.room(inventory(p), r.item, fill) < fill) return false;
+                if (r.dailyLimit > 0 && Features.on(Features.PS_DAILY_LIMITS)
+                        && r.dailyLimit - ShopDaily.used(s, r, p.getUUID()) < fill) return false;
+                return s.admin || ticket.take(ShopStock.takeForSale(level, s, r, fill), sale,
+                        stacks -> ShopStock.restoreStock(level, s, stacks));
+            }, paid -> !p.hasDisconnected() && !p.isRemoved() && Shops.get(s.id) == s && s.rows.get(r.key) == r
+                    && wasAdmin == s.admin && previousOwner.equals(s.owner)
+                    && ItemStack.isSameItemSameComponents(sale.item(), r.item)
+                    && ShopStock.room(inventory(p), r.item, fill) >= fill
+                    && deliverBuy(p, level, s, r, sale, handler, paid, ticket.stacks(), e, itemName));
+        }
         if (handler != null) {
-            if (s.admin) {
-                // Admin container shops ignore the container: settle, then spawn the items.
-                ShopSaleSettlement settlement = settle(handler, sale);
-                if (!settlement.success()) {
-                    sendSettlementFailure(p, settlement);
-                    return false;
-                }
-                give(p, r.item, fill);
-                p.containerMenu.broadcastChanges();
-                if (r.dailyLimit > 0) ShopDaily.add(s, r, p.getUUID(), fill);
-                boughtMessage(p, fill, itemName, e.format(cost), false);
-                alert(p, s, "shop.alert_sold", fill, itemName, e.format(cost), false);
-                if (Features.on(Features.API, Features.API_EVENTS)) {
-                    NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, s.id, r.item, fill, cost, true));
-                }
-                firePost(handler, sale, receipt(sale, cur.get(), settlement, 0, handler));
-                afterBuy(p, level, s, r, itemName);
-                ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
-                return true;
-            }
-            List<ItemStack> got = ShopStock.takeForSale(level, s, r, fill);
-            int count = got.stream().mapToInt(ItemStack::getCount).sum();
-            if (count < fill) {
+            List<ItemStack> got = s.admin ? List.of() : ShopStock.takeForSale(level, s, r, fill);
+            if (!s.admin && got.stream().mapToInt(ItemStack::getCount).sum() < fill) {
                 ShopStock.restoreStock(level, s, got);
                 Msg.send(p, "shop.out_of_stock", "item", itemName);
                 return false;
             }
             ShopSaleSettlement settlement = settle(handler, sale);
             if (!settlement.success()) {
-                ShopStock.restoreStock(level, s, got);
+                if (!s.admin) ShopStock.restoreStock(level, s, got);
                 sendSettlementFailure(p, settlement);
                 return false;
             }
-            for (ItemStack st : got) {
-                if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
-            }
-            p.containerMenu.broadcastChanges();
-            int postStock = ShopStock.countShop(level, s, r);
-            if (r.dailyLimit > 0) ShopDaily.add(s, r, p.getUUID(), fill);
-            boughtMessage(p, fill, itemName, e.format(cost), false);
-            alert(p, s, "shop.alert_sold", fill, itemName, e.format(cost), false);
-            if (Features.on(Features.API, Features.API_EVENTS)) {
-                NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.owner, s.id, r.item, fill, cost, true));
-            }
-            firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
-            afterBuy(p, level, s, r, itemName);
-            ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
-            return true;
+            return deliverBuy(p, level, s, r, sale, handler, settlement, got, e, itemName);
         }
 
         if (s.admin) {
@@ -368,6 +373,29 @@ public final class ShopTrade {
             NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.owner, s.id, r.item, fill, cost, true));
         }
         firePost(null, sale, receipt(sale, cur.get(), null, postStock, null));
+        afterBuy(p, level, s, r, itemName);
+        ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
+        return true;
+    }
+
+    private static boolean deliverBuy(ServerPlayer p, ServerLevel level, Shop s, ShopRow r, ShopSale sale,
+                                      ShopSaleHandler handler, ShopSaleSettlement settlement, List<ItemStack> got,
+                                      Economy e, String itemName) {
+        int fill = sale.quantity();
+        Money cost = sale.total();
+        if (s.admin) give(p, r.item, fill);
+        else for (ItemStack st : got) {
+            if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
+        }
+        p.containerMenu.broadcastChanges();
+        int postStock = s.admin ? 0 : ShopStock.countShop(level, s, r);
+        if (r.dailyLimit > 0) ShopDaily.add(s, r, p.getUUID(), fill);
+        boughtMessage(p, fill, itemName, e.format(cost), false);
+        alert(p, s, "shop.alert_sold", fill, itemName, e.format(cost), false);
+        if (Features.on(Features.API, Features.API_EVENTS)) {
+            NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, cost, true));
+        }
+        firePost(handler, sale, receipt(sale, cost.currency(), settlement, postStock, handler));
         afterBuy(p, level, s, r, itemName);
         ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
         return true;
@@ -433,6 +461,10 @@ public final class ShopTrade {
 
     /** Player sells {@code bundles} bundles to a row's sell side. */
     public static boolean sell(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen) {
+        return sell(p, s, r, bundles, seen, null);
+    }
+
+    private static boolean sell(ServerPlayer p, Shop s, ShopRow r, int bundles, Quote seen, DeferredTrade ticket) {
         if (Shops.get(s.id) != s || s.rows.get(r.key) != r || seen.side != ShopType.SELL || !seen.matches(r)) {
             Msg.send(p, "shop.price_changed");
             return false;
@@ -462,7 +494,7 @@ public final class ShopTrade {
         ShopSaleHandler handler = freePrice ? null : e.saleHandlerFor(provisional);
         int spendableItems;
         if (handler != null) {
-            Money max = maxSpend(handler, provisional);
+            Money max = ticket == null ? maxSpend(handler, provisional) : ticket.limit();
             spendableItems = max == null ? requested
                     : (max.currency().id().equals(cur.get().id())
                         ? ShopSaleMath.affordableItems(max.amount(), price, r.per, requested) : 0);
@@ -495,7 +527,7 @@ public final class ShopTrade {
             return false;
         }
         Money offer = cur.get().of(costAmount);
-        if (!freePrice && !e.canDeposit(p.getUUID(), offer).success()) {
+        if (ticket == null && !freePrice && !e.canDeposit(p.getUUID(), offer).success()) {
             Msg.send(p, "general.currency_unavailable");
             return false;
         }
@@ -503,6 +535,43 @@ public final class ShopTrade {
                 cur.get().of(price), offer, p.getUUID(), cause);
         if (!firePre(p, sale)) return false;
 
+        java.util.function.Predicate<ShopSaleSettlement> deliver = paid -> {
+            p.containerMenu.broadcastChanges();
+            consumeWanted(r, fill);
+            Shops.save(s);
+            if (!s.admin && s.vault != null && Features.on(Features.STOCK_VAULTS, Features.SV_RESTOCK_AFTER_SALE)) {
+                ShopStock.moveShopToVault(level, s, r);
+            }
+            int postStock = s.admin ? 0 : ShopStock.countShop(level, s, r);
+            soldMessage(p, fill, itemName, e.format(offer), freePrice);
+            alert(p, s, "shop.alert_bought", fill, itemName, e.format(offer), freePrice);
+            if (Features.on(Features.API, Features.API_EVENTS)) {
+                NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, offer, false));
+            }
+            firePost(handler, sale, receipt(sale, cur.get(), paid, postStock, handler));
+            ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
+            return true;
+        };
+        if (ticket != null) {
+            boolean wasAdmin = s.admin;
+            var previousOwner = s.owner;
+            return ticket.submit(handler, sale, () -> r.wantedLeft() >= fill
+                    && ShopStock.roomForSold(level, s, r, fill) >= fill
+                    && ticket.take(ShopStock.extract(inv, r.item, fill), sale, stacks -> refund(p, stacks)),
+                    paid -> {
+                        if (Shops.get(s.id) != s || s.rows.get(r.key) != r || r.wantedLeft() < fill
+                                || s.admin != wasAdmin || !previousOwner.equals(s.owner)
+                                || !ItemStack.isSameItemSameComponents(sale.item(), r.item)) return false;
+                        if (!s.admin) {
+                            var deposit = new ShopStock.Deposit();
+                            if (!deposit.store(level, s, ticket.stacks())) {
+                                deposit.rollback(ticket.stacks());
+                                return false;
+                            }
+                        }
+                        return deliver.test(paid);
+                    });
+        }
         List<ItemStack> taken = ShopStock.extract(inv, r.item, fill);
         ShopStock.Deposit deposit = new ShopStock.Deposit();
         if (taken.stream().mapToInt(ItemStack::getCount).sum() != fill
@@ -528,24 +597,10 @@ public final class ShopTrade {
             }
             if (!s.admin) s.addTill(cur.get().id().toString(), offer.amount().negate());
         }
-        p.containerMenu.broadcastChanges();
-        consumeWanted(r, fill);
-        Shops.save(s);
-        if (!s.admin && s.vault != null && Features.on(Features.STOCK_VAULTS, Features.SV_RESTOCK_AFTER_SALE)) {
-            ShopStock.moveShopToVault(level, s, r);
-        }
-        int postStock = s.admin ? 0 : ShopStock.countShop(level, s, r);
-        soldMessage(p, fill, itemName, e.format(offer), freePrice);
-        alert(p, s, "shop.alert_bought", fill, itemName, e.format(offer), freePrice);
-        if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, offer, false));
-        }
-        firePost(handler, sale, receipt(sale, cur.get(), settlement, postStock, handler));
-        ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
-        return true;
+        return deliver.test(settlement);
     }
 
-    private static void refund(ServerPlayer player, List<ItemStack> stacks) {
+    public static void refund(ServerPlayer player, List<ItemStack> stacks) {
         for (ItemStack stack : stacks) {
             if (!stack.isEmpty() && !player.getInventory().add(stack) && !stack.isEmpty()) player.drop(stack, false);
         }

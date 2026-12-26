@@ -243,6 +243,7 @@ public final class TradeMenu extends TradeTable<TradeMenu.Entry> {
         }
         t8.add(Msg.menu("menu.click_confirm"));
         if (tips) Icons.addLore(act, t8);
+        ItemStack expectedItem = r.item.copy();
         boolean admin = shop.admin;
         var ownerId = shop.owner;
         ShopTrade.Quote seen = ShopTrade.Quote.of(r, side); // the price shown above, checked again on Yes
@@ -254,9 +255,7 @@ public final class TradeMenu extends TradeTable<TradeMenu.Entry> {
                     Msg.send(who, "shop.price_changed");
                     return;
                 }
-                if (side == ShopType.BUY) ShopTrade.buy(who, shop, r, bundles, seen);
-                else ShopTrade.sell(who, shop, r, bundles, seen);
-                open(who);
+                ShopTrade.confirm(who, shop, r, bundles, seen, expectedItem, () -> open(who));
             }, this::open);
         }));
         set(row, 8, Button.display(Icons.filler()));
