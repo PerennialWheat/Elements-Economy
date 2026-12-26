@@ -202,12 +202,16 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         }
         set(row, 5, Button.display(Icons.filler()));
 
+        // External settlement may deduct tax. The menu only knows the gross price.
+        boolean external = !free && eco.hasSaleHandler();
+        String payoutLabel = external ? "shop_menu.gross" : "shop_menu.you_get";
+
         // 7: amount
         ItemStack amount = Icons.named(Items.CHEST, Msg.menu("menu.amount", "count", items));
         amount.setCount(Math.min(64, Math.max(bundles, 1)));
         if (tips) {
             Icons.addLore(amount, List.of(
-                    Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : "shop_menu.you_get", "amount", free ? priceText : eco.format(total)),
+                    Msg.menu(side == ShopType.BUY ? "shop_menu.cost" : payoutLabel, "amount", free ? priceText : eco.format(total)),
                     Msg.menu("menu.click_change")));
         }
         set(row, 6, Button.of(amount, (p, c) -> {
@@ -232,9 +236,9 @@ public final class TradeMenu extends PagedMenu<TradeMenu.Entry> {
         } else {
             act = Icons.named(possible ? Items.GOLD_BLOCK : Items.GRAY_CONCRETE, Msg.menu("menu.sell"));
             t8.add(Msg.menu("shop_menu.sell_line", "count", items, "item", r.item.getHoverName().getString()));
-            t8.add(Msg.menu("shop_menu.you_get", "amount", free ? priceText : eco.format(total)));
+            t8.add(Msg.menu(payoutLabel, "amount", free ? priceText : eco.format(total)));
             t8.add(Msg.menu("menu.balance_now", "balance", eco.format(balance)));
-            t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
+            if (!external) t8.add(Msg.menu("menu.balance_after", "balance", eco.format(balance.add(total))));
         }
         t8.add(Msg.menu("menu.click_confirm"));
         if (tips) Icons.addLore(act, t8);

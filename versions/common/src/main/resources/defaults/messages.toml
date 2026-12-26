@@ -641,6 +641,7 @@ per = "&7Sold in bundles of &f{count}"
 cost = "&7Cost: &e{amount}"
 # Money for the chosen amount.
 you_get = "&7You get: &e{amount}"
+gross = "&7Before tax: &e{amount}"
 # Buy button line.
 buy_line = "&fBuy {count}x {item}"
 # Sell button line.
