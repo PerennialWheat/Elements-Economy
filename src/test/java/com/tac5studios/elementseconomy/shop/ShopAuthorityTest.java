@@ -12,6 +12,16 @@ class ShopAuthorityTest {
     private final UUID other = UUID.randomUUID();
     private final Shop shop = new Shop("test", owner, "Alex", ShopType.BUY, "Shop", null);
 
+    @Test void containerBindingSurvivesStorageWithoutAdoptingLegacyShops() {
+        var original = new Shop("id", owner, "Alex", ShopType.BUY, "Shop", net.minecraft.world.level.Level.OVERWORLD);
+        original.positions.add(BlockPos.ZERO);
+        var legacy = original.toJson();
+        assertFalse(legacy.has("bound_container"));
+        assertFalse(Shop.fromJson(original.id, legacy).boundContainer);
+        original.boundContainer = true;
+        assertTrue(Shop.fromJson(original.id, original.toJson()).boundContainer);
+    }
+
     @Test void conversionAddsAnIndependentStaffRequirement() {
         assertTrue(shop.controlledBy(owner, false, false));
         assertFalse(shop.controlledBy(other, false, true));

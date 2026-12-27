@@ -251,6 +251,7 @@ public final class ShopCommands {
         s.positions.add(pos);
         if (other != null) s.positions.add(other);
         s.created = System.currentTimeMillis();
+        ShopContainers.bind(level, s);
         Shops.add(s);
         for (BlockPos bp : s.positions) level.invalidateCapabilities(bp);
         ShopEvents.created(s, p.getUUID());

@@ -76,6 +76,13 @@ public final class ShopGuard {
         Shop s = Shops.at(e.getLevel(), e.getPos());
         if (s == null) return;
 
+        if (!ShopContainers.matches(e.getLevel(), s)) {
+            e.setCanceled(true);
+            e.setCancellationResult(InteractionResult.FAIL);
+            if (e.getHand() == InteractionHand.MAIN_HAND) Msg.send(p, "shop.closed", "shop", s.name);
+            return;
+        }
+
         if (!Features.on(Features.PLAYER_SHOPS)) {
             // Shops are switched off: no shop screens, but existing shops stay locked.
             // The owner and staff can still open the container to take their stock back.
@@ -220,6 +227,8 @@ public final class ShopGuard {
                 return;
             }
         }
+        BlockPos placed = e.getPos().immutable();
+        var extension = level.getBlockEntity(placed);
         // The owner extended their shop chest: index the new half next tick, once the chests have joined.
         if (level.getServer() == null) return;
         level.getServer().schedule(new TickTask(level.getServer().getTickCount(), () -> {
@@ -227,6 +236,12 @@ public final class ShopGuard {
                 List<BlockPos> positions = new ArrayList<>();
                 positions.add(s.pos());
                 BlockPos other = ShopContainers.otherHalf(level, s.pos());
+                if (s.boundContainer) {
+                    if (other == null || !other.equals(placed) || s.positions.size() != 1
+                            || extension == null || level.getBlockEntity(placed) != extension
+                            || Shops.at(level, s.pos()) != s || !ShopContainers.marked(level, s.pos(), s)) continue;
+                    ShopContainers.mark(level, other, s);
+                }
                 if (other != null) positions.add(other);
                 Shops.reindex(s, positions);
                 for (BlockPos bp : positions) level.invalidateCapabilities(bp);

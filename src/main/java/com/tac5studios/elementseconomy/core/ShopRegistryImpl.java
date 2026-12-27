@@ -5,6 +5,7 @@ import com.tac5studios.elementseconomy.servershop.ServerShop;
 import com.tac5studios.elementseconomy.servershop.ServerShopTrade;
 import com.tac5studios.elementseconomy.servershop.ServerShops;
 import com.tac5studios.elementseconomy.shop.Shop;
+import com.tac5studios.elementseconomy.shop.ShopContainers;
 import com.tac5studios.elementseconomy.shop.ShopRow;
 import com.tac5studios.elementseconomy.shop.ShopStock;
 import com.tac5studios.elementseconomy.shop.ShopTrade;
@@ -85,7 +86,19 @@ public final class ShopRegistryImpl implements ShopRegistry {
     }
 
     @Override
+    public boolean containerReplaced(ShopInfo shop) {
+        Shop s = Shops.get(shop.id());
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (s == null || s.admin != shop.server() || server == null) return false;
+        ServerLevel level = server.getLevel(s.dimension);
+        if (level == null) return false;
+        for (BlockPos pos : s.positions) if (!level.isLoaded(pos)) return false;
+        return !ShopContainers.matches(level, s);
+    }
+
+    @Override
     public Optional<StockSnapshot> stock(ShopInfo shop) {
+        if (containerReplaced(shop)) return Optional.empty();
         if (shop.source() == ShopSource.SERVER) {
             ServerShop s = ServerShops.get(shop.id());
             if (s != null) return Optional.of(stock(s));

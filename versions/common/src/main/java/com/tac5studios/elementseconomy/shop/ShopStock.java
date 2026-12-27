@@ -99,14 +99,14 @@ public final class ShopStock {
 
     @Nullable
     public static Slots shop(Level level, Shop s) {
-        return level.isLoaded(s.pos()) ? ShopContainers.raw(level, s.pos()) : null;
+        return level.isLoaded(s.pos()) && ShopContainers.matches(level, s) ? ShopContainers.raw(level, s.pos()) : null;
     }
 
     @Nullable
     public static Slots vault(Level level, Shop s) {
         if (!Features.on(Features.STOCK_VAULTS) || !StockVaults.linked(s)) return null;
         BlockPos v = s.vault;
-        return level.isLoaded(v) ? ShopContainers.raw(level, v) : null;
+        return level.isLoaded(v) && ShopContainers.matches(level, s) ? ShopContainers.raw(level, v) : null;
     }
 
     public static int countShop(Level level, Shop s, ShopRow r) {

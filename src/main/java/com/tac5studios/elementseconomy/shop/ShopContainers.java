@@ -13,6 +13,8 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.TrappedChestBlock;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -41,6 +43,40 @@ public final class ShopContainers {
 
     private static TagKey<Block> tag(String ns, String path) {
         return TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(ns, path));
+    }
+
+    private static final String SHOP_ID = "elements_economy:shop_id";
+
+    // Only opt in at creation. A legacy save cannot tell whether its original container survived.
+    static void bind(Level level, Shop shop) {
+        var type = level.getBlockState(shop.pos()).getBlock().getClass();
+        if (type != ChestBlock.class && type != TrappedChestBlock.class
+                && type != BarrelBlock.class && type != ShulkerBoxBlock.class) return;
+        shop.boundContainer = true;
+        for (BlockPos pos : shop.positions) mark(level, pos, shop);
+    }
+
+    static void mark(Level level, BlockPos pos, Shop shop) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be == null) return;
+        be.getPersistentData().putString(SHOP_ID, shop.id);
+        be.setChanged();
+    }
+
+    static boolean marked(Level level, BlockPos pos, Shop shop) {
+        if (!level.isLoaded(pos)) return false;
+        BlockEntity be = level.getBlockEntity(pos);
+        return be != null && StringTag.valueOf(shop.id).equals(be.getPersistentData().get(SHOP_ID));
+    }
+
+    public static boolean matches(Level level, Shop shop) {
+        if (!shop.boundContainer) return true;
+        for (BlockPos pos : shop.positions) {
+            if (!marked(level, pos, shop)) return false;
+        }
+        BlockPos other = otherHalf(level, shop.pos());
+        return other == null ? shop.positions.size() == 1
+                : shop.positions.size() == 2 && other.equals(shop.positions.get(1));
     }
 
     /** True when this block may become a player shop. */

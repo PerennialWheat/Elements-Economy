@@ -32,6 +32,7 @@ public final class Shop {
     public final ResourceKey<Level> dimension;
     /** Main block, then the other half of a double chest if there is one. */
     public final List<BlockPos> positions = new ArrayList<>();
+    boolean boundContainer;
     public final Map<String, ShopRow> rows = new LinkedHashMap<>();
     /** Money held by the shop, per currency id. */
     public final Map<String, BigInteger> till = new LinkedHashMap<>();
@@ -110,6 +111,7 @@ public final class Shop {
         JsonArray pos = new JsonArray();
         for (BlockPos p : positions) pos.add(p.asLong());
         o.add("pos", pos);
+        if (boundContainer) o.addProperty("bound_container", true);
         JsonObject r = new JsonObject();
         rows.forEach((k, v) -> r.add(k, v.toJson()));
         o.add("rows", r);
@@ -133,6 +135,7 @@ public final class Shop {
                 ShopType.valueOf(o.get("type").getAsString().toUpperCase()),
                 o.has("name") ? o.get("name").getAsString() : "Shop",
                 ResourceKey.create(Registries.DIMENSION, dim));
+        s.boundContainer = o.has("bound_container") && o.get("bound_container").getAsBoolean();
         for (JsonElement e : o.getAsJsonArray("pos")) s.positions.add(BlockPos.of(e.getAsLong()));
         if (o.has("rows")) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("rows").entrySet()) {

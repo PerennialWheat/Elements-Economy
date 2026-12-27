@@ -221,14 +221,14 @@ public final class ShopTrade {
             Msg.send(p, "shop.price_changed");
             return false;
         }
-        if (!s.open) {
+        ServerLevel level = level(p, s);
+        if (!s.open || level == null || !ShopContainers.matches(level, s)) {
             Msg.send(p, "shop.closed", "shop", s.name);
             return false;
         }
         Economy e = Economy.get();
-        ServerLevel level = level(p, s);
         Optional<Currency> cur = currency(r);
-        if (e == null || level == null || cur.isEmpty() || !r.buyListed() || r.buyPrice == null
+        if (e == null || cur.isEmpty() || !r.buyListed() || r.buyPrice == null
                 || r.buyPrice.signum() < 0 || bundles <= 0 || r.per <= 0 || bundles > Integer.MAX_VALUE / r.per) {
             Msg.send(p, "general.currency_unavailable");
             return false;
@@ -469,14 +469,14 @@ public final class ShopTrade {
             Msg.send(p, "shop.price_changed");
             return false;
         }
-        if (!s.open) {
+        ServerLevel level = level(p, s);
+        if (!s.open || level == null || !ShopContainers.matches(level, s)) {
             Msg.send(p, "shop.closed", "shop", s.name);
             return false;
         }
         Economy e = Economy.get();
-        ServerLevel level = level(p, s);
         Optional<Currency> cur = currency(r);
-        if (e == null || level == null || cur.isEmpty() || !r.sellListed() || r.sellPrice == null
+        if (e == null || cur.isEmpty() || !r.sellListed() || r.sellPrice == null
                 || r.sellPrice.signum() < 0 || bundles <= 0 || r.per <= 0 || bundles > Integer.MAX_VALUE / r.per) {
             Msg.send(p, "general.currency_unavailable");
             return false;

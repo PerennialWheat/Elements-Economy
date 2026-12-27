@@ -68,7 +68,7 @@ public final class TradeMenu extends TradeTable<TradeMenu.Entry> {
         //noinspection resource - the player's world is not ours to close
         return player.level().dimension().equals(shop.dimension)
                 && player.blockPosition().distSqr(shop.pos()) <= (double) d * d
-                && Shops.get(shop.id) == shop;
+                && Shops.get(shop.id) == shop && ShopContainers.matches(player.level(), shop);
     }
 
     @Override
@@ -252,7 +252,11 @@ public final class TradeMenu extends TradeTable<TradeMenu.Entry> {
             ItemStack preview = r.item.copyWithCount(Math.max(1, Math.min(64, items)));
             ConfirmMenu.ask(p, preview, t8.subList(0, t8.size() - 1), who -> {
                 if (!near(who, shop) || admin != shop.admin || !ownerId.equals(shop.owner)) {
-                    Msg.send(who, "shop.price_changed");
+                    if (who.level().dimension().equals(shop.dimension) && !ShopContainers.matches(who.level(), shop)) {
+                        Msg.send(who, "shop.closed", "shop", shop.name);
+                    } else {
+                        Msg.send(who, "shop.price_changed");
+                    }
                     return;
                 }
                 ShopTrade.confirm(who, shop, r, bundles, seen, expectedItem, () -> open(who));
