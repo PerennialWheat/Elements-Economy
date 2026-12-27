@@ -111,17 +111,17 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
     @Override
     protected void drawNav() {
         boolean open = shop.open;
-        navButton(0, Button.of(Icons.named(open ? Items.LIME_BANNER : Items.RED_BANNER,
+        navButton(1, Button.of(Icons.named(open ? Items.LIME_BANNER : Items.RED_BANNER,
                 Msg.menu(open ? "shop_menu.shop_open" : "shop_menu.shop_closed"), List.of(Msg.menu("menu.click_change"))), (p, c) -> {
             shop.open = !shop.open;
             ServerShops.save(shop);
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OPEN_CHANGED, null, p.getUUID());
             refresh();
         }));
-        navButton(1, Button.of(Icons.named(Items.HOPPER, Msg.menu("servershop.menu_add"),
+        navButton(2, Button.of(Icons.named(Items.HOPPER, Msg.menu("servershop.menu_add"),
                         List.of(Msg.menu("servershop.menu_add_shift"), Msg.menu("shop_menu.add_item_hint"))),
                 (p, c) -> addFromHand(p)));
-        navButton(2, Button.of(Icons.named(Items.NAME_TAG, Msg.menu("shop_menu.rename")), (p, c) ->
+        navButton(3, Button.of(Icons.named(Items.NAME_TAG, Msg.menu("shop_menu.rename")), (p, c) ->
                 TextInput.ask(p, Msg.menu("menu.enter_name"), shop.name, (who, text) -> {
                     String t = text.trim();
                     if (!t.isEmpty() && t.length() <= 32) {
@@ -132,7 +132,7 @@ public final class ServerEditMenu extends PagedMenu<ServerRow> {
                     }
                     open(who);
                 }, this::open)));
-        navButton(3, Button.display(Icons.named(Items.ENDER_EYE, Msg.menu("servershop.menu_links", "count", shop.links.size()),
+        navButton(4, Button.display(Icons.named(Items.ENDER_EYE, Msg.menu("servershop.menu_links", "count", shop.links.size()),
                 List.of(Msg.menu("servershop.menu_links_hint")))));
     }
 

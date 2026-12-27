@@ -8,6 +8,8 @@ import com.tac5studios.elementseconomy.ui.Icons;
 import com.tac5studios.elementseconomy.ui.Menu;
 import com.tac5studios.elementseconomy.ui.TextInput;
 import com.tac5studios.elementsvault.Currency;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Items;
 
 import java.math.BigInteger;
@@ -58,9 +60,7 @@ public final class AhBidMenu extends Menu {
         set(10, Button.display(Icons.named(Items.GOLD_NUGGET, Msg.menu(listing.bids > 0 ? "ah_menu.current_bid" : "ah_menu.start_bid",
                 "amount", e.format(c0.of(listing.bids > 0 ? listing.topBid : listing.price))))));
         set(11, Button.display(Icons.named(Items.GOLD_INGOT, Msg.menu("ah_menu.next_bid", "amount", e.format(c0.of(min))))));
-        set(13, Button.display(Icons.named(Items.EMERALD, Msg.menu("ah_menu.your_bid", "amount", e.format(c0.of(bid))),
-                List.of(Msg.menu("menu.balance_now", "balance", e.format(e.balance(viewer.getUUID(), c0)))))));
-
+        drawBid(e, c0);
         set(14, Button.of(Icons.named(Items.LIME_DYE, Msg.menu("ah_menu.step_one", "amount", e.format(c0.of(step())))), (p, c) -> {
             bid = bid.add(step());
             refresh();
@@ -88,5 +88,34 @@ public final class AhBidMenu extends Menu {
                 back.open(who);
             }, this::open);
         }));
+    }
+
+    // Only the balance hint is asynchronous. Updating it must never change a pending bid.
+    private int drawId;
+
+    @Override
+    protected void onClose(ServerPlayer player) {
+        drawId++;
+    }
+
+    private void drawBid(Economy e, Currency c0) {
+        int current = ++drawId;
+        var preview = e.previewBalance(viewer.getUUID(), c0);
+        if (preview.isEmpty()) {
+            showBid(e, c0, e.format(e.balance(viewer.getUUID(), c0)));
+            return;
+        }
+        showBid(e, c0, "...");
+        var server = viewer.server;
+        int tick = server.getTickCount();
+        preview.get().whenComplete((amount, failure) -> server.tell(new TickTask(tick, () -> {
+            if (failure == null && current == drawId && Economy.get() == e && listing.active())
+                showBid(e, c0, e.format(c0.of(amount)));
+        })));
+    }
+
+    private void showBid(Economy e, Currency c0, String balance) {
+        set(13, Button.display(Icons.named(Items.EMERALD, Msg.menu("ah_menu.your_bid", "amount", e.format(c0.of(bid))),
+                List.of(Msg.menu("menu.balance_now", "balance", balance)))));
     }
 }

@@ -58,7 +58,9 @@ public final class AhMyListingsMenu extends PagedMenu<Listing> {
         if (e != null && cur.isPresent()) {
             java.math.BigInteger amount = l.auction ? (l.bids > 0 ? l.topBid : l.price) : l.price.multiply(java.math.BigInteger.valueOf(l.quantity));
             List<ItemStack> price = PriceIcons.slots(cur.get().of(amount), 2);
-            for (int i = 0; i < 2; i++) set(row, 3 + i, Button.display(i < price.size() ? price.get(i) : Icons.filler()));
+            for (int i = 0; i < 2; i++) {
+                set(row, PriceIcons.column(i, price.size()), Button.display(i < price.size() ? price.get(i) : Icons.filler()));
+            }
         } else {
             for (int i = 0; i < 2; i++) set(row, 3 + i, Button.display(Icons.filler()));
         }

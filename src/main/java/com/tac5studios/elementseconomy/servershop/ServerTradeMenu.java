@@ -148,7 +148,7 @@ public final class ServerTradeMenu extends TradeTable<ServerTradeMenu.Entry> {
                 if (ServerShopTrade.rankPriced(r, viewer.getUUID(), side)) tp.add(Msg.menu("menu.rank_price"));
                 Icons.addLore(p, tp);
             }
-            set(row, 3 + i, Button.display(p));
+            set(row, PriceIcons.column(i, priceIcons.size()), Button.display(p));
         }
         set(row, 5, Button.display(Icons.filler()));
 

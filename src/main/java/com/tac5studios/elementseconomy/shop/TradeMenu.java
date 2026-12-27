@@ -199,7 +199,7 @@ public final class TradeMenu extends TradeTable<TradeMenu.Entry> {
                 }
                 Icons.addLore(p, tp);
             }
-            set(row, 3 + i, Button.display(p));
+            set(row, PriceIcons.column(i, priceIcons.size()), Button.display(p));
         }
         set(row, 5, Button.display(Icons.filler()));
 

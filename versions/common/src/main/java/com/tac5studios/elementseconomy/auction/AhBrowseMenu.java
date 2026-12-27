@@ -10,7 +10,7 @@ import com.tac5studios.elementseconomy.perms.Perm;
 import com.tac5studios.elementseconomy.ui.Button;
 import com.tac5studios.elementseconomy.ui.ConfirmMenu;
 import com.tac5studios.elementseconomy.ui.Icons;
-import com.tac5studios.elementseconomy.ui.PagedMenu;
+import com.tac5studios.elementseconomy.ui.TradeTable;
 import com.tac5studios.elementseconomy.ui.PriceIcons;
 import com.tac5studios.elementseconomy.ui.TextInput;
 import com.tac5studios.elementsvault.Currency;
@@ -34,7 +34,7 @@ import java.util.Optional;
  * 1 seller · 2 item · 3 filler · 4-5 price · 6 filler · 7 amount (static) · 8 Buy/Bid · 9 time left.
  * Nav: close · category · prev · page · next · sort · search · my listings · collection box.
  */
-public final class AhBrowseMenu extends PagedMenu<Listing> {
+public final class AhBrowseMenu extends TradeTable<Listing> {
 
     private static final String[] CATEGORIES = {"all", "blocks", "tools", "armor", "food", "other"};
     private static final String[] SORTS = {"newest", "ending", "price_up", "price_down"};
@@ -160,13 +160,13 @@ public final class AhBrowseMenu extends PagedMenu<Listing> {
         for (int i = 0; i < 2; i++) {
             ItemStack p = i < price.size() ? price.get(i) : Icons.filler();
             if (tips && i < price.size()) Icons.addLore(p, tp);
-            set(row, 3 + i, Button.display(p));
+            set(row, PriceIcons.column(i, price.size()), Button.display(p));
         }
         // 6: filler
         set(row, 5, Button.display(Icons.filler()));
 
         // 7: amount up for auction (static)
-        Money balance = e.spendable(viewer.getUUID(), cur.get());
+        Money balance = preview(e, cur.get(), true);
         ItemStack amt = Icons.named(Items.CHEST, Msg.menu("ah_menu.lot", "count", l.left));
         amt.setCount(Math.max(1, Math.min(64, l.left)));
         set(row, 6, Button.display(amt));
@@ -176,8 +176,8 @@ public final class AhBrowseMenu extends PagedMenu<Listing> {
             List<Component> t8 = new ArrayList<>();
             t8.add(Msg.menu("shop_menu.buy_line", "count", l.left, "item", l.item.getHoverName().getString()));
             t8.add(Msg.menu("shop_menu.total", "amount", e.format(shown)));
-            t8.add(Msg.menu("menu.balance_now", "balance", e.format(balance)));
-            t8.add(balance.compareTo(shown) >= 0 ? Msg.menu("menu.balance_after", "balance", e.format(balance.subtract(shown))) : Msg.menu("menu.not_enough"));
+            t8.add(Msg.menu("menu.balance_now", "balance", label(e, balance)));
+            if (balance != null) t8.add(balance.compareTo(shown) >= 0 ? Msg.menu("menu.balance_after", "balance", e.format(balance.subtract(shown))) : Msg.menu("menu.not_enough"));
             t8.add(Msg.menu("menu.click_confirm"));
             ItemStack buy = Icons.named(mine ? Items.GRAY_CONCRETE : Items.LIME_CONCRETE, Msg.menu("menu.buy"), tips ? t8 : List.of());
             set(row, 7, Button.of(buy, (p, c) -> {
@@ -193,7 +193,7 @@ public final class AhBrowseMenu extends PagedMenu<Listing> {
         } else {
             List<Component> t8 = new ArrayList<>();
             t8.add(Msg.menu("ah_menu.bid_line", "amount", e.format(cur.get().of(Auctions.minBid(l)))));
-            t8.add(Msg.menu("menu.balance_now", "balance", e.format(balance)));
+            t8.add(Msg.menu("menu.balance_now", "balance", label(e, balance)));
             t8.add(Msg.menu("menu.opens_bid"));
             ItemStack bid = Icons.named(mine ? Items.GRAY_CONCRETE : Items.LIGHT_BLUE_CONCRETE, Msg.menu("menu.bid"), tips ? t8 : List.of());
             set(row, 7, Button.of(bid, (p, c) -> {

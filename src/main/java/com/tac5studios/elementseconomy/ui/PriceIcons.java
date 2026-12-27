@@ -19,6 +19,11 @@ public final class PriceIcons {
 
     private PriceIcons() {}
 
+    /** Two price cells, zero-based columns 3 and 4. Center a single icon and pad on the left. */
+    public static int column(int index, int count) {
+        return count == 1 ? 4 - index : 3 + index;
+    }
+
     public static List<ItemStack> slots(Money money, int slots) {
         Currency c = money.currency();
         if (c instanceof ItemCurrency ic) {

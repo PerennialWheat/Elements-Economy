@@ -111,7 +111,7 @@ One container can sell **many items**. Every item type inside becomes a row in t
 | 1 | Seller (player head) |
 | 2 | Item |
 | 3 | Filler pane |
-| 4–5 | Buy-now price or current bid (auction): digital in col 4; item currencies (coins, admin-confirmed vanilla items) show up to two coin/item types, largest first (extra types in the last slot's lore) |
+| 4–5 | Buy-now price or current bid (auction): single prices centered in col 5; item currencies (coins, admin-confirmed vanilla items) show up to two coin/item types, largest first (extra types in the last slot's lore) |
 | 6 | Filler pane |
 | 7 | Amount up for auction (static — what the seller listed) |
 | 8 | Green **Buy** (buy now) or blue **Bid** (auction) |

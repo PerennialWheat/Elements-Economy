@@ -52,7 +52,7 @@ public final class AhSellMenu extends Menu {
         set(4, Button.display(item.copy()));
 
         String priceText = price.signum() > 0 ? e.format(cur.of(price)) : Msg.raw("menu.no_price");
-        set(10, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu(auction ? "ah_menu.start_bid_label" : "ah_menu.price_each_label"),
+        set(11, Button.of(Icons.named(Items.GOLD_INGOT, Msg.menu(auction ? "ah_menu.start_bid_label" : "ah_menu.price_each_label"),
                 List.of(com.tac5studios.elementseconomy.util.Text.color(priceText).withStyle(s -> s.withItalic(false)), Msg.menu("menu.click_change"))), (p, c) ->
                 TextInput.ask(p, Msg.menu("menu.enter_price"), "", (who, text) -> {
                     cur.parse(text.trim()).ifPresentOrElse(v -> price = v, () -> Msg.send(who, "general.bad_amount", "input", text));
@@ -60,7 +60,7 @@ public final class AhSellMenu extends Menu {
                 }, this::open)));
 
         boolean canSwitch = Features.on(Features.AH_BUY_NOW) && Features.on(Features.AH_BIDS);
-        set(12, Button.of(Icons.named(auction ? Items.LIGHT_BLUE_CONCRETE : Items.LIME_CONCRETE,
+        set(13, Button.of(Icons.named(auction ? Items.LIGHT_BLUE_CONCRETE : Items.LIME_CONCRETE,
                 Msg.menu(auction ? "ah_menu.type_auction" : "ah_menu.type_buy_now"),
                 canSwitch ? List.of(Msg.menu("menu.click_change")) : List.of()), (p, c) -> {
             if (!canSwitch) return;
@@ -68,7 +68,7 @@ public final class AhSellMenu extends Menu {
             refresh();
         }));
 
-        set(14, Button.of(Icons.named(Items.CLOCK, Msg.menu("ah_menu.duration", "hours", hours), List.of(Msg.menu("menu.click_change"))), (p, c) -> {
+        set(15, Button.of(Icons.named(Items.CLOCK, Msg.menu("ah_menu.duration", "hours", hours), List.of(Msg.menu("menu.click_change"))), (p, c) -> {
             duration = c.isRight() ? (duration + durs.size() - 1) % durs.size() : (duration + 1) % durs.size();
             refresh();
         }));
