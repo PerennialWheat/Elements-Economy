@@ -206,9 +206,11 @@ public final class ShopTrade {
         boolean admin = s.admin;
         var owner = s.owner;
         var vault = s.vault;
+        var registration = StockVaults.registration(s);
         DeferredTrade.start(p, offer, () -> TradeMenu.near(p, s) && s.open && s.rows.get(r.key) == r
                         && admin == s.admin && owner.equals(s.owner) && seen.matches(r)
-                        && java.util.Objects.equals(vault, s.vault) && ItemStack.isSameItemSameComponents(expected, r.item)
+                        && java.util.Objects.equals(vault, s.vault) && registration == StockVaults.registration(s)
+                        && ItemStack.isSameItemSameComponents(expected, r.item)
                         && (seen.side() == ShopType.BUY ? r.buyListed() : r.sellListed()),
                 ticket -> {
                     if (seen.side() == ShopType.BUY) buy(p, s, r, bundles, seen, ticket);
@@ -555,12 +557,17 @@ public final class ShopTrade {
         if (ticket != null) {
             boolean wasAdmin = s.admin;
             var previousOwner = s.owner;
+            var previousVault = s.vault;
+            var registration = StockVaults.registration(s);
             return ticket.submit(handler, sale, () -> r.wantedLeft() >= fill
                     && ShopStock.roomForSold(level, s, r, fill) >= fill
                     && ticket.take(ShopStock.extract(inv, r.item, fill), sale, stacks -> refund(p, stacks)),
                     paid -> {
                         if (Shops.get(s.id) != s || s.rows.get(r.key) != r || r.wantedLeft() < fill
                                 || s.admin != wasAdmin || !previousOwner.equals(s.owner)
+                                || !ShopContainers.matches(level, s)
+                                || !java.util.Objects.equals(previousVault, s.vault)
+                                || registration != StockVaults.registration(s)
                                 || !ItemStack.isSameItemSameComponents(sale.item(), r.item)) return false;
                         if (!s.admin) {
                             var deposit = new ShopStock.Deposit();

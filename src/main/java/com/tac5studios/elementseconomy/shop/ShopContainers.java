@@ -36,6 +36,8 @@ public final class ShopContainers {
     public static final TagKey<Block> DENY = tag("elements_economy", "not_shop_containers");
     public static final TagKey<Block> STOCK_VAULTS = tag("elements_economy", "stock_vaults");
 
+    private static final TagKey<Block> BINDABLE = tag("elements_economy", "bindable_containers");
+
     /** Set while Economy itself moves stock, so the shop lock lets it through. */
     static final ThreadLocal<Boolean> RAW = ThreadLocal.withInitial(() -> false);
 
@@ -49,9 +51,10 @@ public final class ShopContainers {
 
     // Only opt in at creation. A legacy save cannot tell whether its original container survived.
     static void bind(Level level, Shop shop) {
-        var type = level.getBlockState(shop.pos()).getBlock().getClass();
+        var state = level.getBlockState(shop.pos());
+        var type = state.getBlock().getClass();
         if (type != ChestBlock.class && type != TrappedChestBlock.class
-                && type != BarrelBlock.class && type != ShulkerBoxBlock.class) return;
+                && type != BarrelBlock.class && type != ShulkerBoxBlock.class && !state.is(BINDABLE)) return;
         shop.boundContainer = true;
         for (BlockPos pos : shop.positions) mark(level, pos, shop);
     }

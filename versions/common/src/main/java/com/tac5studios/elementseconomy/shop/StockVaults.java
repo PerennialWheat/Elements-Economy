@@ -8,6 +8,7 @@ import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.Storage;
 import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -28,12 +29,21 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Stock vaults: bulk storage (Create item vaults) that holds a shop owner's overflow and refills
  * their linked shops. Saved in collection stock_links, key "dimension|position" of the vault
- * (the controller block for multiblocks), value { owner }.
+ * (the controller block for multiblocks), value { owner, binding }.
  */
 @EventBusSubscriber(modid = ElementsEconomy.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class StockVaults {
 
-    private static final Map<String, UUID> LINKS = new ConcurrentHashMap<>();
+    private static final String VAULT_ID = "elements_economy:vault_id";
+
+    record Link(UUID owner, @Nullable String binding) {
+        boolean accepts(@Nullable net.minecraft.nbt.Tag marker) {
+            // Older registrations have no token until their owner explicitly links again.
+            return binding == null || (!binding.isBlank() && StringTag.valueOf(binding).equals(marker));
+        }
+    }
+
+    private static final Map<String, Link> LINKS = new ConcurrentHashMap<>();
     private static int ticks;
 
     private StockVaults() {}
@@ -48,7 +58,10 @@ public final class StockVaults {
         if (!Storage.running()) return;
         for (String k : Storage.get().keys(Collections.STOCK_LINKS)) {
             JsonObject o = Storage.get().get(Collections.STOCK_LINKS, k, JsonObject.class);
-            if (o != null && o.has("owner")) LINKS.put(k, UUID.fromString(o.get("owner").getAsString()));
+            if (o != null && o.has("owner")) {
+                LINKS.put(k, new Link(UUID.fromString(o.get("owner").getAsString()),
+                        o.has("binding") ? o.get("binding").getAsString() : null));
+            }
         }
         // Same as shops: anything that cached a vault's plain handler before the links loaded asks again.
         for (String k : LINKS.keySet()) {
@@ -70,22 +83,51 @@ public final class StockVaults {
 
     @Nullable
     public static UUID owner(Level level, BlockPos controller) {
-        return LINKS.get(key(level.dimension(), controller));
+        Link link = LINKS.get(key(level.dimension(), controller));
+        return link == null ? null : link.owner();
+    }
+
+    @Nullable
+    static Link registration(Shop shop) {
+        return shop.vault == null ? null : LINKS.get(key(shop.dimension, shop.vault));
+    }
+
+    // Consult the actual controller only on the server thread. Never load a chunk for a link.
+    static boolean matches(Level level, BlockPos pos, Link link) {
+        if (!level.isLoaded(pos) || !level.getBlockState(pos).is(ShopContainers.STOCK_VAULTS)) return false;
+        var be = level.getBlockEntity(pos);
+        return be != null && pos.equals(ShopCapabilities.controller(be, pos))
+                && link.accepts(be.getPersistentData().get(VAULT_ID));
+    }
+
+    static boolean available(Level level, BlockPos pos) {
+        Link link = LINKS.get(key(level.dimension(), pos));
+        return link != null && matches(level, pos, link);
     }
 
     /** Legacy mismatched links stay inactive even if the old vault later loads. */
     public static boolean linked(Shop shop) {
-        return shop.vault != null && shop.linkedTo(LINKS.get(key(shop.dimension, shop.vault)));
+        Link link = registration(shop);
+        return link != null && shop.linkedTo(link.owner());
     }
 
-    /** Register a vault for an owner. Returns false when someone else owns it. */
+    /** Register a vault for an owner. Reject foreign owners and replaced controllers. */
     public static boolean link(Level level, BlockPos controller, UUID owner) {
         String k = key(level.dimension(), controller);
-        UUID was = LINKS.get(k);
-        if (was != null && !was.equals(owner)) return false;
-        LINKS.put(k, owner);
+        Link was = LINKS.get(k);
+        if (was != null && !was.owner().equals(owner)) return false;
+        if (!level.isLoaded(controller) || !level.getBlockState(controller).is(ShopContainers.STOCK_VAULTS)) return false;
+        var be = level.getBlockEntity(controller);
+        if (be == null || !controller.equals(ShopCapabilities.controller(be, controller))) return false;
+        // A selection must never rebind all existing shops to a replacement.
+        if (was != null && was.binding() != null) return was.accepts(be.getPersistentData().get(VAULT_ID));
+        String binding = UUID.randomUUID().toString();
+        be.getPersistentData().putString(VAULT_ID, binding);
+        be.setChanged();
+        LINKS.put(k, new Link(owner, binding));
         JsonObject o = new JsonObject();
         o.addProperty("owner", owner.toString());
+        o.addProperty("binding", binding);
         Storage.get().put(Collections.STOCK_LINKS, k, o);
         level.invalidateCapabilities(controller);
         return true;
@@ -99,6 +141,7 @@ public final class StockVaults {
         for (Shop s : Shops.linkedTo(level.dimension(), controller)) {
             s.vault = null;
             Shops.save(s);
+            ShopEvents.updated(s, ShopUpdatedEvent.Change.VAULT_CHANGED, null, null);
         }
         level.invalidateCapabilities(controller);
     }

@@ -413,8 +413,10 @@ public final class ShopCommands {
             return 0;
         }
         BlockPos controller = ShopCapabilities.controller(level.getBlockEntity(pos), pos);
+        SELECTED.remove(p.getUUID());
         if (!StockVaults.link(level, controller, p.getUUID())) {
-            Msg.send(p, "shop.not_owner");
+            Msg.send(p, p.getUUID().equals(StockVaults.owner(level, controller))
+                    ? "stockvault.changed" : "shop.not_owner");
             return 0;
         }
         SELECTED.put(p.getUUID(), new Selected(level.dimension(), controller));
@@ -444,6 +446,10 @@ public final class ShopCommands {
         UUID vaultOwner = StockVaults.owner(p.level(), v.pos());
         if (vaultOwner == null || !vaultOwner.equals(s.owner)) {
             Msg.send(p, "shop.not_owner");
+            return 0;
+        }
+        if (!StockVaults.available(p.level(), v.pos())) {
+            Msg.send(p, "stockvault.changed");
             return 0;
         }
         s.vault = v.pos();

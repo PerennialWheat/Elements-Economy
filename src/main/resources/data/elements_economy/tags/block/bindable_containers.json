@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "sophisticatedstorage:barrel", "required": false },
+    { "id": "sophisticatedstorage:gold_barrel", "required": false }
+  ]
+}

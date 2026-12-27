@@ -22,6 +22,15 @@ class ShopAuthorityTest {
         assertTrue(Shop.fromJson(original.id, original.toJson()).boundContainer);
     }
 
+    @Test void vaultCannotAdoptAnotherControllersInventory() {
+        var link = new StockVaults.Link(owner, "original");
+        assertTrue(link.accepts(net.minecraft.nbt.StringTag.valueOf("original")));
+        assertFalse(link.accepts(net.minecraft.nbt.StringTag.valueOf("replacement")));
+        assertFalse(link.accepts(null));
+        assertFalse(new StockVaults.Link(owner, "").accepts(net.minecraft.nbt.StringTag.valueOf("")));
+        assertTrue(new StockVaults.Link(owner, null).accepts(null));
+    }
+
     @Test void conversionAddsAnIndependentStaffRequirement() {
         assertTrue(shop.controlledBy(owner, false, false));
         assertFalse(shop.controlledBy(other, false, true));

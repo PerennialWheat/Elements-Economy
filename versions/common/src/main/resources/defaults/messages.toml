@@ -284,6 +284,7 @@ funds_added = "{prefix}&7Added &e{amount} &7to &f{shop}&7."
 till_not_empty = "{prefix}&cThis shop still holds money that can't be paid out right now. Collect it first."
 
 [stockvault]
+changed = "{prefix}&cThe selected vault is missing or has changed. Check the original vault before unlinking it."
 # Vault linked to a shop.
 linked = "{prefix}&7Stock vault linked to &f{shop}&7."
 # Vault unlinked.

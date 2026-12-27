@@ -139,9 +139,10 @@ public final class ShopStock {
 
     @Nullable
     public static IItemHandler vault(Level level, Shop s) {
-        if (!Features.on(Features.STOCK_VAULTS) || !StockVaults.linked(s)) return null;
-        BlockPos v = s.vault;
-        return level.isLoaded(v) && ShopContainers.matches(level, s) ? ShopContainers.raw(level, v) : null;
+        if (!Features.on(Features.STOCK_VAULTS)) return null;
+        var link = StockVaults.registration(s);
+        if (link == null || !s.linkedTo(link.owner()) || !ShopContainers.matches(level, s)) return null;
+        return StockVaults.matches(level, s.vault, link) ? ShopContainers.raw(level, s.vault) : null;
     }
 
     public static int countShop(Level level, Shop s, ShopRow r) {
@@ -265,7 +266,8 @@ public final class ShopStock {
         IItemHandler shop = shop(level, s);
         IItemHandler vault = vault(level, s);
         if (shop == null || vault == null || r.item == null) return 0;
-        int want = Math.min(count(shop, r.item), room(vault, r.item, count(shop, r.item)));
+        int available = count(shop, r.item);
+        int want = Math.min(available, room(vault, r.item, available));
         if (want <= 0) return 0;
         int moved = 0;
         for (ItemStack st : extract(shop, r.item, want)) {
