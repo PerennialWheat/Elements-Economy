@@ -40,7 +40,10 @@ public final class StockChanges {
     private static final Set<Location> changes = ConcurrentHashMap.newKeySet();
     private static final Set<Chunk> loaded = ConcurrentHashMap.newKeySet();
 
+    private static final ChunkNotifications notifications = new ChunkNotifications(System::nanoTime);
+
     static void clear() {
+        notifications.clear();
         chunks.clear();
         vaults.clear();
         linked.clear();
@@ -81,6 +84,7 @@ public final class StockChanges {
     }
 
     static void remove(Shop shop) {
+        notifications.cancel(shop.id);
         for (BlockPos pos : shop.positions) forget(chunks, new Location(shop.dimension, pos).chunk(), shop.id);
         Location old = linked.remove(shop.id);
         if (old != null) {
@@ -141,9 +145,9 @@ public final class StockChanges {
     public static void tick(ServerTickEvent.Post event) {
         clicks.clear();
         boolean idle = loaded.isEmpty() && changes.isEmpty() && sharedChanges.isEmpty();
-        if (idle && verify.isEmpty()) return;
+        if (idle && notifications.isEmpty() && verify.isEmpty()) return;
         long now = event.getServer().overworld().getGameTime();
-        if (idle && verify.firstEntry().getValue() > now) return;
+        if (idle && notifications.isEmpty() && verify.firstEntry().getValue() > now) return;
         Set<String> ids = new HashSet<>();
         sharedChanges.forEach((location, source) -> {
             // The originating trade or restock already publishes its own change.
@@ -154,7 +158,7 @@ public final class StockChanges {
         sharedChanges.clear();
         for (Chunk chunk : loaded) {
             loaded.remove(chunk);
-            ids.addAll(chunks.getOrDefault(chunk, Set.of()));
+            notifications.enqueue(chunks.getOrDefault(chunk, Set.of()));
         }
         for (Location location : changes) {
             changes.remove(location);
@@ -165,8 +169,14 @@ public final class StockChanges {
             collect(verify.pollFirstEntry().getKey(), ids);
         }
         for (String id : ids) {
-            Shop shop = Shops.get(id);
-            if (shop != null) ShopEvents.updated(shop, ShopUpdatedEvent.Change.STOCK_CHANGED, null, null);
+            notifications.cancel(id);
+            notifyStock(id);
         }
+        notifications.drain(StockChanges::notifyStock);
+    }
+
+    private static void notifyStock(String id) {
+        Shop shop = Shops.get(id);
+        if (shop != null) ShopEvents.updated(shop, ShopUpdatedEvent.Change.STOCK_CHANGED, null, null);
     }
 }
