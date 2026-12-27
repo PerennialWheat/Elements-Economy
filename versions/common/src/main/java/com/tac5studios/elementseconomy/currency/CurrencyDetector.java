@@ -2,6 +2,7 @@ package com.tac5studios.elementseconomy.currency;
 
 import net.neoforged.api.distmarker.Dist;
 import com.tac5studios.elementseconomy.ElementsEconomy;
+import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.messages.Msg;
 import com.tac5studios.elementseconomy.perms.Perm;
 import com.tac5studios.elementseconomy.storage.Collections;
@@ -184,6 +185,10 @@ public final class CurrencyDetector {
 
     /** True when admins still have to pick the server's currency: no currency mod and no choice yet. */
     public static boolean needsSetup() {
+        // API providers register after detection and may already supply the primary currency.
+        if (Economy.running() && Economy.get().primaryCurrency().kind() == com.tac5studios.elementsvault.CurrencyKind.EXTERNAL) {
+            return false;
+        }
         return found.isEmpty() && setupChoice() == null;
     }
 
@@ -453,7 +458,7 @@ public final class CurrencyDetector {
 
     private static void log() {
         if (found.isEmpty() && itemValues.isEmpty()) {
-            LOG.info("[Elements: Economy] No other currency mods found. Using digital money.");
+            LOG.info("[Elements: Economy] No other currency mods detected. The economy will select the primary currency.");
             return;
         }
         LOG.info("[Elements: Economy] Found {} currency mod(s):", found.size());
