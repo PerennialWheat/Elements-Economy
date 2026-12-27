@@ -2,6 +2,7 @@ package com.tac5studios.elementseconomy.storage;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.tac5studios.elementseconomy.ElementsEconomy;
 
@@ -101,6 +102,23 @@ public class DataStore {
         Col c = col(collection);
         synchronized (c) {
             c.data.put(key, e);
+            c.changed.add(key);
+            c.removed.remove(key);
+        }
+    }
+
+    /** Prepend without copying the full history twice. Existing entries stay private to this store. */
+    public void prependHistory(String key, JsonElement entry, int limit) {
+        if (limit <= 0) return;
+        Col c = col(Collections.HISTORY);
+        synchronized (c) {
+            JsonElement stored = c.data.get(key);
+            JsonArray previous = stored == null || stored.isJsonNull() ? null : stored.getAsJsonArray();
+            int keep = previous == null ? 0 : Math.min(limit - 1, previous.size());
+            JsonArray next = new JsonArray(keep + 1);
+            next.add(entry.deepCopy());
+            for (int i = 0; i < keep; i++) next.add(previous.get(i));
+            c.data.put(key, next);
             c.changed.add(key);
             c.removed.remove(key);
         }

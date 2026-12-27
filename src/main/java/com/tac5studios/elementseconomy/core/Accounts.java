@@ -102,8 +102,6 @@ public final class Accounts {
     public static void record(UUID player, String kind, UUID other, Money money, String note, boolean incoming) {
         int max = StorageConfig.HISTORY_SIZE.get();
         if (max <= 0) return;
-        JsonArray list = Storage.get().get(Collections.HISTORY, player.toString(), JsonArray.class);
-        if (list == null) list = new JsonArray();
         JsonObject e = new JsonObject();
         e.addProperty("time", Instant.now().toString());
         e.addProperty("kind", kind);
@@ -112,10 +110,7 @@ public final class Accounts {
         e.addProperty("amount", money.amount().toString());
         if (note != null && !note.isEmpty()) e.addProperty("note", note);
         e.addProperty("in", incoming);
-        JsonArray out = new JsonArray();
-        out.add(e);
-        for (int i = 0; i < list.size() && out.size() < max; i++) out.add(list.get(i));
-        Storage.get().put(Collections.HISTORY, player.toString(), out);
+        Storage.get().prependHistory(player.toString(), e, max);
     }
 
     public static List<Entry> history(UUID player) {
