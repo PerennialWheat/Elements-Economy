@@ -92,6 +92,7 @@ public abstract class Menu {
     }
 
     private void openNow(ServerPlayer player) {
+        if (!stillValid(player)) return;
         this.viewer = player;
         player.openMenu(new SimpleMenuProvider((id, inv, p) -> {
             gui = new ChestGui(id, inv, this);

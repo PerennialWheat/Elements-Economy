@@ -182,7 +182,7 @@ public final class ShopCommands {
             Msg.send(p, "shop.look_at_container");
             return null;
         }
-        if (!s.owner.equals(p.getUUID()) && !Perm.has(p, Perm.SHOP_OTHERS)) {
+        if (!ShopGuard.controls(p, s)) {
             Msg.send(p, "shop.not_owner");
             return null;
         }

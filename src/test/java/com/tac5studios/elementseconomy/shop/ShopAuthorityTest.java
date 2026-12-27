@@ -1,0 +1,43 @@
+package com.tac5studios.elementseconomy.shop;
+
+import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ShopAuthorityTest {
+    private final UUID owner = UUID.randomUUID();
+    private final UUID other = UUID.randomUUID();
+    private final Shop shop = new Shop("test", owner, "Alex", ShopType.BUY, "Shop", null);
+
+    @Test void conversionAddsAnIndependentStaffRequirement() {
+        assertTrue(shop.controlledBy(owner, false, false));
+        assertFalse(shop.controlledBy(other, false, true));
+        shop.admin = true;
+        assertFalse(shop.controlledBy(owner, false, false));
+        assertFalse(shop.controlledBy(other, true, false));
+        assertFalse(shop.controlledBy(other, false, true));
+        assertTrue(shop.controlledBy(other, true, true));
+        assertTrue(shop.controlledBy(owner, false, true));
+        shop.admin = false;
+        assertTrue(shop.controlledBy(owner, false, false));
+    }
+
+    @Test void renameKeepsVaultButOwnerChangeInvalidatesItEvenWhenUnloaded() {
+        shop.vault = BlockPos.ZERO;
+        shop.reassign(owner, "Alex II");
+        assertTrue(shop.linkedTo(owner));
+        shop.reassign(other, "Pat");
+        assertNull(shop.vault);
+        assertFalse(shop.controlledBy(owner, false, false));
+        assertTrue(shop.controlledBy(other, false, false));
+        shop.vault = BlockPos.ZERO; // A stale link in an older save
+        assertFalse(shop.linkedTo(owner));
+        assertFalse(shop.linkedTo(null));
+        assertTrue(shop.linkedTo(other));
+        shop.admin = true;
+        assertFalse(shop.linkedTo(other));
+    }
+}

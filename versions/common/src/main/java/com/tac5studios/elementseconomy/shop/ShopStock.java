@@ -104,7 +104,7 @@ public final class ShopStock {
 
     @Nullable
     public static Slots vault(Level level, Shop s) {
-        if (s.vault == null || !Features.on(Features.STOCK_VAULTS)) return null;
+        if (!Features.on(Features.STOCK_VAULTS) || !StockVaults.linked(s)) return null;
         BlockPos v = s.vault;
         return level.isLoaded(v) ? ShopContainers.raw(level, v) : null;
     }

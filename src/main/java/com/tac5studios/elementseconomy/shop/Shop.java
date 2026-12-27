@@ -61,6 +61,21 @@ public final class Shop {
         this.dimension = dimension;
     }
 
+    /** Changing the owner never transfers rights to a separately registered stock vault. */
+    public void reassign(UUID nextOwner, String nextName) {
+        if (!owner.equals(nextOwner)) vault = null;
+        owner = nextOwner;
+        ownerName = nextName;
+    }
+
+    boolean controlledBy(UUID player, boolean others, boolean administrator) {
+        return (!admin || administrator) && (owner.equals(player) || others);
+    }
+
+    boolean linkedTo(UUID vaultOwner) {
+        return !admin && vault != null && owner.equals(vaultOwner);
+    }
+
     public BlockPos pos() {
         return positions.get(0);
     }

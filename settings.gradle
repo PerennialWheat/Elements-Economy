@@ -11,9 +11,10 @@ rootProject.name = 'elements_economy'
 // Builds the jars for Minecraft 1.21.3 and up (see versions/)
 includeBuild 'versions'
 
-// Resolve the Hibernia API from the sibling checkout, including unpublished changes.
+// Only 1.21.1 uses the sibling root. Newer targets require their own Vault mapping.
+def localVault = "com.tac5studios:elements_vault:" + providers.gradleProperty("vault_version").get()
 includeBuild(providers.gradleProperty('hibernia.vaultDir').getOrElse('../Elements-Vault')) {
     dependencySubstitution {
-        substitute module('com.tac5studios:elements_vault') using project(':')
+        substitute module(localVault) using project(':')
     }
 }

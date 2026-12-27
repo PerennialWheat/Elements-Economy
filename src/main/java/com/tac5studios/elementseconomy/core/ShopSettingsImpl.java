@@ -150,7 +150,7 @@ public final class ShopSettingsImpl implements ShopSettings {
     public boolean setOwner(ShopSource source, String shopId, UUID owner, String ownerName) {
         if (source == ShopSource.SERVER || owner == null) return false;
         Shop s = Shops.get(shopId);
-        if (s == null) return false;
+        if (s == null || s.admin) return false;
         String previousName = s.ownerName == null || s.ownerName.isBlank() ? s.owner.toString() : s.ownerName;
         String newOwnerName = ownerName == null || ownerName.isBlank() ? owner.toString() : ownerName;
         // Keep a custom shop name, but move an untouched default name to the new owner.
@@ -159,8 +159,7 @@ public final class ShopSettingsImpl implements ShopSettings {
             int max = ShopConfig.NAME_MAX.get();
             s.name = defaultName.length() > max ? defaultName.substring(0, max) : defaultName;
         }
-        s.owner = owner;
-        s.ownerName = newOwnerName;
+        s.reassign(owner, newOwnerName);
         Shops.save(s);
         ShopDisplays.touch(s.id);
         fire(ShopRegistryImpl.info(s), ShopUpdatedEvent.Change.OWNER_CHANGED);

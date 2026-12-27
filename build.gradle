@@ -15,7 +15,15 @@ repositories {
     mavenCentral()
 }
 
+tasks.named("test") {
+    useJUnitPlatform()
+    workingDir layout.buildDirectory.get().asFile
+}
+
 dependencies {
+    testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
+
     implementation "net.neoforged:neoforge:${neo_version}"
 
     // Elements: Vault is its own mod. Servers install the Vault jar next to Economy (required in neoforge.mods.toml).

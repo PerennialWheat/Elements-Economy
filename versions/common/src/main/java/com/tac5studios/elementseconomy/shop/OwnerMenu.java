@@ -40,15 +40,22 @@ import java.util.Optional;
 public final class OwnerMenu extends PagedMenu<ShopRow> {
 
     private final Shop shop;
+    private final java.util.UUID openedOwner;
+    private final boolean openedAdmin;
 
     public OwnerMenu(Shop shop) {
         super(Component.literal(shop.name).append(" ✎"), Layout.ROWS);
         this.shop = shop;
+        openedOwner = shop.owner;
+        openedAdmin = shop.admin;
     }
 
     @Override
     protected boolean stillValid(Player player) {
-        return TradeMenu.near(player, shop);
+        return player instanceof ServerPlayer viewer && TradeMenu.near(viewer, shop)
+                && openedAdmin == shop.admin && openedOwner.equals(shop.owner)
+                && Features.on(Features.PLAYER_SHOPS, Features.PS_MANAGE)
+                && Perm.has(viewer, Perm.SHOP_MANAGE) && ShopGuard.controls(viewer, shop);
     }
 
     @Override
@@ -237,12 +244,13 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         if (Features.on(Features.PS_RENAME) && Perm.has(viewer, Perm.SHOP_RENAME)) {
             navButton(3, Button.of(Icons.named(Items.NAME_TAG, Msg.menu("shop_menu.rename")), (p, c) ->
                     TextInput.ask(p, Msg.menu("menu.enter_name"), shop.name, (who, text) -> {
+                        if (!stillValid(who)) return;
                         ShopCommands.rename(who, shop, text);
                         open(who);
                     }, this::open)));
         }
         List<Component> storageLore = new ArrayList<>();
-        if (!shop.admin && shop.vault != null) storageLore.add(Msg.menu("shop_menu.vault_linked", "pos", shop.vault.toShortString()));
+        if (StockVaults.linked(shop)) storageLore.add(Msg.menu("shop_menu.vault_linked", "pos", shop.vault.toShortString()));
         navButton(4, Button.of(Icons.named(Items.CHEST, Msg.menu("shop_menu.open_storage"), storageLore), (p, c) -> openStorage(p)));
 
         // Claim access: customers reach the shop through the owner's claim without a claim warning.
@@ -290,6 +298,7 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
     /** Sell shops: move money from the owner into the till. */
     private void addFunds(ServerPlayer p) {
         TextInput.ask(p, Msg.menu("shop_menu.enter_funds"), "", (who, text) -> {
+            if (!stillValid(who)) return;
             Economy e = Economy.get();
             if (e != null && e.primaryCurrency() != null) {
                 Currency cur = e.primaryCurrency();
@@ -347,6 +356,8 @@ public final class OwnerMenu extends PagedMenu<ShopRow> {
         if (provider == null && level.getBlockEntity(shop.pos()) instanceof MenuProvider mp) provider = mp;
         if (provider == null) return;
         MenuProvider finalProvider = provider;
-        Players.server(p).schedule(new net.minecraft.server.TickTask(Players.server(p).getTickCount(), () -> p.openMenu(finalProvider)));
+        Players.server(p).schedule(new net.minecraft.server.TickTask(Players.server(p).getTickCount(), () -> {
+            if (stillValid(p)) p.openMenu(finalProvider);
+        }));
     }
 }

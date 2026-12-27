@@ -40,7 +40,7 @@ public final class PricingMenu extends Menu {
 
     @Override
     protected boolean stillValid(Player player) {
-        return TradeMenu.near(player, shop);
+        return back.stillValid(player) && shop.rows.get(row.key) == row;
     }
 
     @Override
@@ -179,6 +179,7 @@ public final class PricingMenu extends Menu {
 
     private void ask(ServerPlayer p, Component title, java.util.function.BiConsumer<ServerPlayer, String> apply) {
         TextInput.ask(p, title, "", (who, text) -> {
+            if (!stillValid(who)) return;
             apply.accept(who, text.trim());
             Shops.save(shop);
             ShopEvents.updated(shop, com.tac5studios.elementsvault.event.ShopUpdatedEvent.Change.OFFER_CHANGED, row.key, who.getUUID());

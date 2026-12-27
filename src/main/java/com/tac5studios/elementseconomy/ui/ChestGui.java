@@ -63,6 +63,7 @@ final class ChestGui extends AbstractContainerMenu {
 
     @Override
     public void clicked(int slotId, int button, ClickType type, Player player) {
+        if (!menu.stillValid(player)) return;
         if (slotId >= 0 && slotId < topSize) {
             if (player instanceof ServerPlayer sp && type != ClickType.QUICK_CRAFT && type != ClickType.PICKUP_ALL) {
                 menu.handleClick(sp, slotId, Click.of(type, button));

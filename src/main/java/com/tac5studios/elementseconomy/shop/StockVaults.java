@@ -73,6 +73,11 @@ public final class StockVaults {
         return LINKS.get(key(level.dimension(), controller));
     }
 
+    /** Legacy mismatched links stay inactive even if the old vault later loads. */
+    public static boolean linked(Shop shop) {
+        return shop.vault != null && shop.linkedTo(LINKS.get(key(shop.dimension, shop.vault)));
+    }
+
     /** Register a vault for an owner. Returns false when someone else owns it. */
     public static boolean link(Level level, BlockPos controller, UUID owner) {
         String k = key(level.dimension(), controller);
@@ -116,7 +121,7 @@ public final class StockVaults {
      * BUY shops: refill low items from the vault. SELL shops: move what the shop bought into the vault.
      */
     public static void restock(MinecraftServer server, Shop s) {
-        if (s.admin || s.vault == null || !Features.on(Features.STOCK_VAULTS)) return;
+        if (!Features.on(Features.STOCK_VAULTS) || !linked(s)) return;
         ServerLevel level = server.getLevel(s.dimension);
         if (level == null || !level.isLoaded(s.pos()) || !level.isLoaded(s.vault)) return;
         boolean changed = false;

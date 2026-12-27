@@ -42,6 +42,12 @@ public final class ShopGuard {
 
     private ShopGuard() {}
 
+    static boolean controls(ServerPlayer player, Shop shop) {
+        return shop.controlledBy(player.getUUID(),
+                !shop.owner.equals(player.getUUID()) && Perm.has(player, Perm.SHOP_OTHERS),
+                shop.admin && Perm.has(player, Perm.SHOP_ADMIN));
+    }
+
     /**
      * Called by the mixin at the very start of a right-click on a block, before any mod's click event.
      * Only for customers of a shop whose owner switched on claim access: they get the shop screen and the
@@ -51,7 +57,7 @@ public final class ShopGuard {
     public static boolean earlyClick(ServerPlayer p, BlockPos pos, InteractionHand hand) {
         if (p.isSpectator() || !Features.on(Features.PLAYER_SHOPS, Features.PS_CLAIM_ACCESS)) return false;
         Shop s = Shops.at(p.level(), pos);
-        boolean manager = s != null && (s.owner.equals(p.getUUID()) || Perm.has(p, Perm.SHOP_OTHERS));
+        boolean manager = s != null && controls(p, s);
         if (s == null || !s.claimAccess || manager) return false;
         if (p.isSecondaryUseActive() && (Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) return false;
         if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN)) return false;
@@ -79,8 +85,7 @@ public final class ShopGuard {
             return;
         }
 
-        boolean owner = s.owner.equals(p.getUUID());
-        boolean manager = owner || Perm.has(p, Perm.SHOP_OTHERS);
+        boolean manager = controls(p, s);
         boolean sneaking = p.isSecondaryUseActive();
         if (sneaking && (manager || Perm.has(p, Perm.SHOP_BYPASS) || !Features.on(Features.PS_PROTECTION))) {
             if (!ShopPolicy.canAccess(p, s, com.tac5studios.elementsvault.event.ShopAccessEvent.Action.OPEN_CONTAINER)) {
@@ -128,9 +133,9 @@ public final class ShopGuard {
                 e.setCanceled(true);
                 return;
             }
-            boolean owner = s.owner.equals(p.getUUID()) || Perm.has(p, Perm.SHOP_OTHERS);
+            boolean owner = controls(p, s);
             boolean staff = Perm.has(p, Perm.SHOP_BYPASS);
-            if (!owner && !staff && Features.on(Features.PS_PROTECTION)) {
+            if (!owner && (s.admin || (!staff && Features.on(Features.PS_PROTECTION)))) {
                 e.setCanceled(true);
                 Msg.send(p, "shop.protected", "owner", s.ownerName);
                 return;
@@ -207,7 +212,8 @@ public final class ShopGuard {
         if (next.isEmpty()) return;
         UUID placer = e.getEntity() == null ? null : e.getEntity().getUUID();
         for (Shop s : next) {
-            if (placer == null || !s.owner.equals(placer)) {
+            if (placer == null || !s.owner.equals(placer)
+                    || (s.admin && (!(e.getEntity() instanceof ServerPlayer actor) || !controls(actor, s)))) {
                 e.setCanceled(true);
                 if (e.getEntity() instanceof ServerPlayer p) Msg.send(p, "shop.protected", "owner", s.ownerName);
                 return;

@@ -120,9 +120,9 @@ Prices are typed as one number in your smallest currency unit. With Emerald 1 / 
 
 All jars land in `build/libs/`.
 
-1. In `elements-vault`: publish Vault to your local Maven (see its README), for each Minecraft version you build.
-2. 1.21.1: `gradlew build` (Java 21). On 1.21.1 use the full jar, not `-slim`.
-3. 1.21.3 and up: `gradlew -p versions assemble` (the 26.x jars need JDK 25; Gradle downloads it if it's missing).
+1. For Minecraft 1.21.1 run `gradlew :jarJar :check` with Java 21. The build uses the sibling `Elements-Vault` checkout. Use the full jar for deployment.
+2. For additional targets run `gradlew -p versions publishToMavenLocal` in that Vault checkout first. This produces the matching API mappings for each version.
+3. Run `gradlew build` here for all targets. The 26.x jars need JDK 25, which Gradle can download. To isolate those local artifacts, pass the same `-Dmaven.repo.local=<absolute-directory>` to both builds.
 
 The 1.21.1 code is in `src/`. The newer versions share the code in `versions/common`; the calls that differ per version are in `versions/v3`, `v5`, `v6`, `v9`, `v11` and `v26`, and the rename lists for 1.21.11 and 26.x are in `versions/common11` and `versions/mc26_*`.
 

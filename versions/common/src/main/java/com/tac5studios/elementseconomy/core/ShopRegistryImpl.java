@@ -115,7 +115,8 @@ public final class ShopRegistryImpl implements ShopRegistry {
             return new ShopInfo(s.id, ShopSource.SERVER, null, null, s.name, type(s.effectiveType()), s.open,
                     positions, null, offers, created, s.visible, s.hologram);
         }
-        ShopPosition vault = s.vault == null ? null : new ShopPosition(s.dimension, s.vault);
+        ShopPosition vault = com.tac5studios.elementseconomy.shop.StockVaults.linked(s)
+                ? new ShopPosition(s.dimension, s.vault) : null;
         return new ShopInfo(s.id, ShopSource.PLAYER, s.owner, s.ownerName, s.name, type(s.effectiveType()), s.open,
                 positions, vault, offers, created, s.visible, s.hologram);
     }
