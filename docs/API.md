@@ -1,5 +1,7 @@
 # Elements: Vault — economy API design (draft for review)
 
+**[Hibernia integration](HIBERNIA.md)** — The public contracts live in the [Vault fork](https://github.com/PerennialWheat/Elements-Vault/tree/hibernia). Treasury supplies player wallets, atomic transfers and asynchronous escrow. The research below predates those extensions.
+
 Elements: Vault is the Vault-style API behind Elements: Economy. It is kept in-house (not published), but lives as its own stand-alone project and jar.
 
 Status: proposal, nothing coded yet. Based on research Part 4 (Vault-style APIs) below and Parts 1–3 in currency-research.md.

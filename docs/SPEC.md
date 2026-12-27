@@ -1,5 +1,7 @@
 # Elements: Economy — v1 design notes
 
+**[Hibernia integration](HIBERNIA.md)** — Treat these as upstream design notes. Treasury takes precedence for money commands regardless of overlap settings. Elements supplies the shop mechanics and auction house.
+
 - Mod ID: elements_economy · Package: com.tac5studios.elementseconomy
 - Target: NeoForge 21.1.x / Minecraft 1.21.1, Java 21
 - License: same custom license as Title Scrolls / Nexus (free to use, credit Telmarine, no resale)

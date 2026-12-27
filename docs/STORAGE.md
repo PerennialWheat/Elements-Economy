@@ -1,5 +1,7 @@
 # Elements: Economy — data storage
 
+**[Hibernia integration](HIBERNIA.md)** — Treasury stores wallet balances and postings in MariaDB. The Elements store holds listings, collection boxes and shop state. Back up both together with world data, player inventories and `elements_economy/auction-audit/`. A storage conversion does not move Treasury balances or the auction journal. Never alter live listings during settlement.
+
 Same storage system as Elements: Nexus, with its own config, folder and table. The two mods never share data files.
 
 ## storage.toml (config/elements_economy/storage.toml)

@@ -1,5 +1,7 @@
 # Elements: Economy — permissions
 
+**[Hibernia integration](HIBERNIA.md)** — The table describes Elements nodes when the corresponding features register. Hibernia reserves wallet commands for Treasury, so granting `economy.pay` does not grant Treasury `/pay`. Shop delivery review requires operator level 4 and `treasury.admin.deliveries`. Auction permissions use `economy.ah.*`.
+
 - Every node is `economy.<feature>.<action>`, registered with the NeoForge PermissionAPI.
 - Works with Elements: Nexus ranks (`permissionHandler = "elements_nexus:permissions"`), any other permission mod, or plain OP levels. Nexus is never required.
 - A node whose feature switch is off is not registered at all.

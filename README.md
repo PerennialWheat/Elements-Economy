@@ -1,5 +1,9 @@
 # Elements: Economy
 
+**Hibernia servers on Minecraft 1.21.1** use [the Treasury setup](docs/HIBERNIA.md).
+Start there for the tested jars, command ownership, settlement and recovery.
+The versions and currency choices below also cover standalone Elements installations.
+
 ![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1--26.3-62B47A?style=for-the-badge) ![NeoForge](https://img.shields.io/badge/NeoForge-21.1.x--26.3.x-E68A2E?style=for-the-badge) ![Environment](https://img.shields.io/badge/Environment-Server-5865F2?style=for-the-badge) ![Type](https://img.shields.io/badge/Type-Economy%20%2F%20Shops-8A2BE2?style=for-the-badge) [![Source](https://img.shields.io/badge/Source-GitHub-181717?style=for-the-badge&logo=github)](https://github.com/Telmarine/elements-economy)
 
 Elements: Economy is a server-side economy mod for NeoForge 1.21.1 and up. I couldn't find an economy setup for 1.21.1 that worked with the mods I already run, so I made my own. It finds whatever currency your server uses and connects it to your shops and auction house, so everything runs on the same money. When you change currency later, everything follows.
@@ -38,12 +42,16 @@ Every jar has the same features, configs and commands. Grab the one for your Min
 
 ## Commands
 
+> With Treasury installed, use `/pay <player> <amount> [memo]`, `/transactions`
+> and Treasury's `/eco`. The standalone `/pay toggle` and currency switching
+> instructions do not apply to this setup. See [Hibernia commands](docs/HIBERNIA.md#commands).
+
 - `/bal [player]`, `/pay <player> <amount>`, `/pay toggle`, `/baltop`, `/payments`
 - `/exchange deposit [amount] [item]` and `/exchange withdraw <amount> [item]`: move currency items into your bank (digital money) and back, e.g. `/exchange deposit 2 Block_of_Emerald`
-- `/shop create buy` or `/shop create sell` (look at a chest or barrel), `/shop rename <name>`, `/shop remove`
+- `/shop create buy`, `/shop create sell` or `/shop create both` (look at a chest or barrel), `/shop rename <name>`, `/shop remove`
 - `/shop admin <true|false>` (staff: turn the container shop you are looking at into an admin shop, or back)
 - `/shop`: server shops
-- `/ah`: auction house
+- `/ah` opens the auction house. Use `/ah sell`, `/ah listings` and `/ah collect`.
 - `/ah link npc | villager | block` and `/ah unlink`: link or unlink the auction house (admin)
 - `/eco give | take | set | reset <player> <amount>` (admin)
 - `/economy reload | version | migrate | storage convert` (admin)

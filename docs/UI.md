@@ -1,5 +1,7 @@
 # Elements: Economy — shop & auction house UI design (draft for review)
 
+**[Hibernia integration](HIBERNIA.md)** — This is the standalone design draft. On this server Treasury-backed owner screens show account payments in place of till collection. The finder uses Treasury templates. Wait for pending balance and capacity reads before trading.
+
 ## Research summary (4 Oct 2026)
 - **Server-side menus work with no client mod.** The server opens a vanilla chest menu (`MenuType.GENERIC_9x1` … `GENERIC_9x6`, up to 54 slots) and fills it with item "buttons". The vanilla client draws it. Verified in EconomyCraft (`AuctionUi`, plain `SimpleContainer` + chest menu) and Auction House Plus (Patbox's sgui, `GENERIC_9x6`), both server-side only.
 - **Multiple pages work.** Both mods page with a bottom navigation row: previous / page indicator / next, `page * itemsPerPage` offsets. EconomyCraft also has search, sort and "mine only" toggles in the same row.
