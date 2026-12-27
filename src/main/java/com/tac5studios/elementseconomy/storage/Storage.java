@@ -162,7 +162,7 @@ public final class Storage {
         if (store == null) return new Reload(Switch.UNCHANGED, null);
         String wanted = settings();
         if (wanted.equals(runningSettings)) return new Reload(Switch.UNCHANGED, null);
-        if (StorageConvert.running()) return new Reload(Switch.BUSY, null);
+        if (com.tac5studios.elementseconomy.auction.AuctionPayments.busy() || StorageConvert.running()) return new Reload(Switch.BUSY, null);
 
         String type = StorageConfig.BACKEND.get();
         saveNow();
@@ -203,7 +203,7 @@ public final class Storage {
 
     /** /economy reload: read the stored data again. Returns how many entries changed. */
     public static int reloadData() {
-        return store == null ? 0 : store.reload();
+        return store == null || com.tac5studios.elementseconomy.auction.AuctionPayments.busy() ? 0 : store.reload();
     }
 
     /** The storage.toml settings that pick where data lives. */

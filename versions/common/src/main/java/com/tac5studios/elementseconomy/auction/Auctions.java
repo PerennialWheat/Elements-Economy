@@ -60,6 +60,7 @@ public final class Auctions {
         server = e.getServer();
         registries = server.registryAccess();
         if (!Storage.running()) return;
+        AuctionPayments.start();
         for (String id : Storage.get().keys(Collections.LISTINGS)) {
             JsonObject o = Storage.get().get(Collections.LISTINGS, id, JsonObject.class);
             if (o == null) continue;
@@ -94,7 +95,8 @@ public final class Auctions {
         long now = System.currentTimeMillis();
         for (Listing l : new ArrayList<>(LISTINGS.values())) {
             // A listing whose item can't be read (its mod was removed) waits until the mod is back.
-            if (l.active() && l.item != null && now >= l.ends) finish(l);
+            if (AuctionPayments.busy() || !Storage.get().auctionDataAvailable() || com.tac5studios.elementseconomy.storage.StorageConvert.running()) return;
+            if (l.active() && l.item != null && now >= l.ends) AuctionPayments.close(l, null, () -> finish(l));
         }
         if (ticks >= 20 * 60) {
             ticks = 0;

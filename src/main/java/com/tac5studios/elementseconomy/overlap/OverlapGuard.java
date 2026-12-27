@@ -73,18 +73,18 @@ public final class OverlapGuard {
         if (blocked != null) return blocked;
         Map<BooleanValue, String> out = new IdentityHashMap<>();
         FOUND.clear();
-        if (Features.OVERLAP_GUARD.get()) {
-            ModList list = ModList.get();
-            for (Rule r : rules()) {
-                List<String> found = new ArrayList<>();
-                r.mods().forEach((id, name) -> {
-                    if (list.isLoaded(id)) found.add(name);
-                });
-                if (found.isEmpty()) continue;
-                FOUND.put(r.label(), found);
-                if (Features.forcedOn(r.name())) continue;
-                for (BooleanValue v : r.switches()) out.put(v, r.name());
-            }
+        ModList list = ModList.get();
+        for (Rule r : rules()) {
+            boolean treasury = r.name().equals("treasury_commands");
+            if (!treasury && !Features.OVERLAP_GUARD.get()) continue;
+            List<String> found = new ArrayList<>();
+            r.mods().forEach((id, name) -> {
+                if (list.isLoaded(id)) found.add(name);
+            });
+            if (found.isEmpty()) continue;
+            FOUND.put(r.label(), found);
+            if (!treasury && Features.forcedOn(r.name())) continue;
+            for (BooleanValue v : r.switches()) out.put(v, r.name());
         }
         blocked = out;
         return out;
@@ -117,7 +117,9 @@ public final class OverlapGuard {
         for (Rule r : rules()) {
             List<String> mods = FOUND.get(r.label());
             if (mods == null) continue;
-            if (off.contains(r.name())) {
+            if (r.name().equals("treasury_commands")) {
+                ElementsEconomy.LOGGER.info("[Economy] Treasury owns wallet commands and starting balances.");
+            } else if (off.contains(r.name())) {
                 ElementsEconomy.LOGGER.info("[Economy] {} found: built-in {} turned off. Add \"{}\" to overlap_guard.force_on to keep it.",
                         String.join(", ", mods), r.label(), r.name());
             } else {

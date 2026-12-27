@@ -111,6 +111,7 @@ public final class AhCommands {
         ServerPlayer p = player(c);
         if (p == null) return 0;
         int n = AhTrade.collectAll(p);
+        if (n < 0) return 0;
         Msg.send(p, n > 0 ? "ah.collected" : "ah.nothing", "count", n);
         return n;
     }

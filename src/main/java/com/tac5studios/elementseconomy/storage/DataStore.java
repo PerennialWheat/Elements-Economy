@@ -151,11 +151,33 @@ public class DataStore {
     // ---------- saving ----------
 
     /** Save every collection with changes. wait = true blocks until done (used at shutdown). */
+    public boolean auctionDataAvailable() {
+        return !auctionSaveFailed && !col(Collections.LISTINGS).failed && !col(Collections.COLLECT).failed;
+    }
+
+    private volatile boolean auctionSaveFailed;
+
+    /** FIFO fence after both auction collections. Never acknowledge a failed snapshot. */
+    public java.util.concurrent.CompletableFuture<Void> auctionCheckpoint(Runnable record) {
+        flush(false, true);
+        return java.util.concurrent.CompletableFuture.runAsync(() -> {
+            if (auctionSaveFailed) throw new IllegalStateException("Auction data unavailable");
+            record.run();
+        }, saver);
+    }
+
     public void flush(boolean wait) {
+        flush(wait, false);
+    }
+
+    private void flush(boolean wait, boolean auctionOnly) {
         List<Future<?>> jobs = new ArrayList<>();
         for (Map.Entry<String, Col> entry : cols.entrySet()) {
             String name = entry.getKey();
+            boolean auction = Collections.LISTINGS.equals(name) || Collections.COLLECT.equals(name);
+            if (auctionOnly && !auction) continue;
             Col c = entry.getValue();
+            if (auction && c.failed) auctionSaveFailed = true;
             Map<String, JsonElement> all;
             Set<String> changed;
             Set<String> removed;
@@ -172,6 +194,7 @@ public class DataStore {
                 try {
                     backend.save(name, all, changed, removed);
                 } catch (Exception ex) {
+                    if (auction) auctionSaveFailed = true;
                     ElementsEconomy.LOGGER.error("[Economy] Could not save '{}'. Will try again next save.", name, ex);
                     synchronized (c) { // put the changes back so they are retried
                         for (String k : changed) if (c.data.containsKey(k)) c.changed.add(k);
@@ -232,7 +255,7 @@ public class DataStore {
             try {
                 col(name).loaded = false;
                 // An absent shop file or an unfinished save cannot establish an empty registry.
-                if (Collections.isShopData(name) && (!savesComplete
+                if (Collections.requiresCompleteLoad(name) && (!savesComplete
                         || (!(backend instanceof SqlBackend) && !listed.contains(name)))) continue;
                 next = new LinkedHashMap<>(backend.load(name));
             } catch (Exception ex) {

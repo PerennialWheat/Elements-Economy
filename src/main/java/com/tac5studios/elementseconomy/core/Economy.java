@@ -590,6 +590,41 @@ public final class Economy implements EconomyService {
     }
 
     /** Runs one change with checks, events, log and history around it. */
+    public boolean supportsEscrow(Currency currency) {
+        return !bankPays(currency) && backend(currency) instanceof CurrencyBackend.AsyncEscrow;
+    }
+
+    /** Fixed-price escrow cannot accept an event changing the listing's consideration. */
+    public java.util.concurrent.CompletionStage<CurrencyBackend.AsyncEscrow.Posting> escrow(
+            UUID operation, UUID player, Money money, boolean credit, Cause cause) {
+        var provider = (CurrencyBackend.AsyncEscrow) backend(money.currency());
+        var type = credit ? TransactionEvent.Type.DEPOSIT : TransactionEvent.Type.WITHDRAW;
+        boolean events = Features.on(Features.API, Features.API_EVENTS);
+        Result bad = check(player, money);
+        if (bad == null && events) {
+            var pre = NeoForge.EVENT_BUS.post(new TransactionEvent.Pre(type, player, null, money, cause));
+            if (pre.isCanceled() || !money.equals(pre.amount())) bad = Result.fail(Result.Reason.CANCELLED, money);
+        }
+        if (bad != null) return java.util.concurrent.CompletableFuture.completedFuture(
+                new CurrencyBackend.AsyncEscrow.Posting(bad, 0));
+        return provider.escrow(operation, player, money.amount(), credit, cause).thenApplyAsync(posting -> {
+            Result paid = posting.result();
+            if (paid.success()) {
+                try {
+                    log(type, player, null, money, cause);
+                    history(type, player, null, money, cause);
+                    if (events) {
+                        NeoForge.EVENT_BUS.post(new TransactionEvent.Post(type, player, null, money, cause, paid));
+                        NeoForge.EVENT_BUS.post(new BalanceChangedEvent(player, paid.before(), paid.after()));
+                    }
+                } catch (RuntimeException ex) {
+                    ElementsEconomy.LOGGER.error("Notification failed for auction transaction {}", posting.transactionId(), ex);
+                }
+            }
+            return posting;
+        }, ServerLifecycleHooks.getCurrentServer());
+    }
+
     private Result change(TransactionEvent.Type type, UUID player, UUID other, Money money, Cause cause, Function<Money, Result> op) {
         if (money.isNegative() || (type != TransactionEvent.Type.SET && money.isZero())) {
             return Result.fail(Result.Reason.INVALID_AMOUNT, money);

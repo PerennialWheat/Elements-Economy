@@ -72,20 +72,20 @@ public class YamlBackend implements StorageBackend {
 
         String text = Files.readString(file, StandardCharsets.UTF_8);
         if (text.isBlank()) {
-            if (Collections.isShopData(collection)) throw new IOException("Empty shop file: " + file);
+            if (Collections.requiresCompleteLoad(collection)) throw new IOException("Empty market data file: " + file);
             return out;
         }
 
         try {
             Object root = yaml.load(text);
-            if (Collections.isShopData(collection) && !(root instanceof Map<?, ?>)) {
+            if (Collections.requiresCompleteLoad(collection) && !(root instanceof Map<?, ?>)) {
                 throw new IOException("Expected a map in " + file);
             }
             if (root instanceof Map<?, ?> map) {
                 for (Map.Entry<?, ?> e : map.entrySet()) out.put(String.valueOf(e.getKey()), toJson(e.getValue()));
             }
         } catch (RuntimeException broken) {
-            if (Collections.isShopData(collection)) throw new IOException("Invalid shop file: " + file, broken);
+            if (Collections.requiresCompleteLoad(collection)) throw new IOException("Invalid market data file: " + file, broken);
             Path backup = folder.resolve(collection + ".yml.broken-" + System.currentTimeMillis());
             Files.copy(file, backup);
             ElementsEconomy.LOGGER.error("[Economy] {} could not be read. A copy was saved as {}. Starting this data empty.",

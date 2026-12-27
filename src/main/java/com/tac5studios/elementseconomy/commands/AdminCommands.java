@@ -86,6 +86,10 @@ public final class AdminCommands {
 
     private static int reload(CommandContext<CommandSourceStack> c) {
         CommandSourceStack src = c.getSource();
+        if (com.tac5studios.elementseconomy.auction.AuctionPayments.busy()) {
+            Msg.fail(src, "admin.storage_busy");
+            return 0;
+        }
         MinecraftServer server = src.getServer();
         Msg.load();
 
@@ -147,7 +151,7 @@ public final class AdminCommands {
             Msg.fail(src, "admin.convert_same", "type", type);
             return 0;
         }
-        if (StorageConvert.running()) {
+        if (StorageConvert.running() || com.tac5studios.elementseconomy.auction.AuctionPayments.busy()) {
             Msg.fail(src, "admin.convert_running");
             return 0;
         }

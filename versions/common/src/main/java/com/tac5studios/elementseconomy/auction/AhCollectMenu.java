@@ -68,6 +68,11 @@ public final class AhCollectMenu extends PagedMenu<AhCollectMenu.Entry> {
                     refresh();
                     return;
                 }
+                if (AuctionPayments.blocked(p)) return;
+                if (e.supportsEscrow(cur.get())) {
+                    AhTrade.collect(p, cur.get().of(pay), en.currency(), 0, this::refresh);
+                    return;
+                }
                 Result r = e.deposit(p.getUUID(), cur.get().of(pay), Cause.command("/ah collect", p.getUUID()));
                 if (r.success()) {
                     CollectionBox.takeMoney(p.getUUID(), en.currency(), pay);
@@ -81,6 +86,7 @@ public final class AhCollectMenu extends PagedMenu<AhCollectMenu.Entry> {
         }
         ItemStack shown = Icons.addLore(en.item().copy(), List.of(Msg.menu("ah_menu.click_take")));
         set(slot, Button.of(shown, (p, c) -> {
+            if (AuctionPayments.blocked(p)) return;
             // Only hand it over if the box still holds this exact stack at this spot.
             List<ItemStack> now = CollectionBox.items(p.getUUID(), Auctions.registries());
             if (en.index() >= now.size() || !ItemStack.matches(now.get(en.index()), en.item())) {
@@ -104,7 +110,7 @@ public final class AhCollectMenu extends PagedMenu<AhCollectMenu.Entry> {
         navButton(0, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
         navButton(5, Button.of(Icons.named(Items.HOPPER, Msg.menu("ah_menu.take_all")), (p, c) -> {
             int n = AhTrade.collectAll(p);
-            Msg.send(p, n > 0 ? "ah.collected" : "ah.nothing", "count", n);
+            if (n >= 0) Msg.send(p, n > 0 ? "ah.collected" : "ah.nothing", "count", n);
             refresh();
         }));
     }

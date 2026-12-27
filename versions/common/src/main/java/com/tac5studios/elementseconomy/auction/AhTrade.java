@@ -83,6 +83,7 @@ public final class AhTrade {
      * @param price buy now: per item; auction: starting bid
      */
     public static boolean list(ServerPlayer p, ItemStack expected, boolean auction, BigInteger price, int hours) {
+        if (AuctionPayments.blocked(p)) return false;
         Economy e = Economy.get();
         if (e == null || e.primaryCurrency() == null) {
             Msg.send(p, "general.currency_unavailable");
@@ -134,6 +135,7 @@ public final class AhTrade {
 
     /** Buys the whole listing (amounts are fixed in the auction house). */
     public static boolean buy(ServerPlayer p, Listing l) {
+        if (AuctionPayments.blocked(p)) return false;
         if (!Perm.has(p, Perm.AH_BUY)) {
             Msg.send(p, "general.no_permission");
             return false;
@@ -154,13 +156,17 @@ public final class AhTrade {
             return false;
         }
         BigInteger total = l.price.multiply(BigInteger.valueOf(count));
+        if (ShopStock.room(ShopTrade.inventory(p), l.item, count) < count) {
+            Msg.send(p, "shop.no_room");
+            return false;
+        }
+        if (e.supportsEscrow(cur.get())) {
+            AuctionPayments.submit(p, l, cur.get().of(total), "buy", () -> bought(p, l, count, total, e, cur));
+            return true;
+        }
         Money have = e.spendable(p.getUUID(), cur.get());
         if (have.amount().compareTo(total) < 0) {
             Msg.send(p, "shop.not_enough", "amount", fmt(e, cur.get(), total), "balance", e.format(have));
-            return false;
-        }
-        if (ShopStock.room(ShopTrade.inventory(p), l.item, count) < count) {
-            Msg.send(p, "shop.no_room");
             return false;
         }
         Result paid = e.pay(p.getUUID(), cur.get().of(total), Cause.auction(l.id, p.getUUID()));
@@ -168,7 +174,16 @@ public final class AhTrade {
             Msg.send(p, "shop.not_enough", "amount", fmt(e, cur.get(), total), "balance", e.format(have));
             return false;
         }
+        bought(p, l, count, total, e, cur);
+        return true;
+    }
+
+    private static void bought(ServerPlayer p, Listing l, int count, BigInteger total, Economy e, Optional<Currency> cur) {
         int left = count;
+        if (!AuctionPayments.online(p) || ShopStock.room(ShopTrade.inventory(p), l.item, count) < count) {
+            CollectionBox.addItems(p.getUUID(), l.item, count, Auctions.registries());
+            left = 0;
+        }
         while (left > 0) {
             int n = Math.min(left, l.item.getMaxStackSize());
             ItemStack st = l.item.copyWithCount(n);
@@ -194,12 +209,12 @@ public final class AhTrade {
         if (Features.on(Features.API, Features.API_EVENTS)) {
             NeoForge.EVENT_BUS.post(new AuctionSoldEvent(l.seller, p.getUUID(), l.id, l.item.copyWithCount(count), cur.get().of(total)));
         }
-        return true;
     }
 
     // ---------- bid ----------
 
     public static boolean bid(ServerPlayer p, Listing l, BigInteger amount) {
+        if (AuctionPayments.blocked(p)) return false;
         if (!Perm.has(p, Perm.AH_BID)) {
             Msg.send(p, "general.no_permission");
             return false;
@@ -219,11 +234,20 @@ public final class AhTrade {
             Msg.send(p, "ah.bid_low", "amount", fmt(e, cur.get(), min));
             return false;
         }
+        if (e.supportsEscrow(cur.get())) {
+            AuctionPayments.submit(p, l, cur.get().of(amount), "bid", () -> bidPaid(p, l, amount, e, cur));
+            return true;
+        }
         Result paid = e.pay(p.getUUID(), cur.get().of(amount), Cause.auction(l.id, p.getUUID()).withReason("bid"));
         if (!paid.success()) {
             Msg.send(p, "pay.not_enough", "balance", e.format(e.spendable(p.getUUID(), cur.get())));
             return false;
         }
+        bidPaid(p, l, amount, e, cur);
+        return true;
+    }
+
+    private static void bidPaid(ServerPlayer p, Listing l, BigInteger amount, Economy e, Optional<Currency> cur) {
         Auctions.refundTopBid(l, !p.getUUID().equals(l.topBidder));
         l.topBid = amount;
         l.topBidder = p.getUUID();
@@ -234,13 +258,13 @@ public final class AhTrade {
             Auctions.tell(l.seller, "ah.bid_alert", "player", p.getScoreboardName(),
                     "item", l.item.getHoverName().getString(), "amount", fmt(e, cur.get(), amount));
         }
-        return true;
     }
 
     // ---------- cancel / remove ----------
 
     /** Seller cancels: items go back to their collection box. Auctions with bids can't be cancelled. */
     public static boolean cancel(ServerPlayer p, Listing l) {
+        if (AuctionPayments.blocked(p)) return false;
         if (!l.active() || !l.seller.equals(p.getUUID())) {
             Msg.send(p, "ah.gone");
             return false;
@@ -260,6 +284,7 @@ public final class AhTrade {
 
     /** Staff removes any listing: the top bid is refunded and the items go back to the seller. */
     public static boolean adminRemove(ServerPlayer staff, Listing l) {
+        if (AuctionPayments.blocked(staff)) return false;
         if (!l.active()) {
             Msg.send(staff, "ah.gone");
             return false;
@@ -268,13 +293,17 @@ public final class AhTrade {
             Msg.send(staff, "ah.item_unreadable");
             return false;
         }
+        AuctionPayments.close(l, staff, () -> removed(staff, l));
+        return true;
+    }
+
+    private static void removed(ServerPlayer staff, Listing l) {
         Auctions.refundTopBid(l, false);
         l.topBidder = null;
         l.topBid = BigInteger.ZERO;
         close(l);
         Msg.send(staff, "ah.removed", "player", l.sellerName);
         TransactionLog.add("AH_REMOVE", staff.getScoreboardName() + " removed listing " + l.id + " by " + l.sellerName);
-        return true;
     }
 
     private static void close(Listing l) {
@@ -288,7 +317,20 @@ public final class AhTrade {
     // ---------- collect ----------
 
     /** Pays out money and hands over items that fit. Returns how many things were collected. */
+    static void collect(ServerPlayer p, Money money, String currency, int others, Runnable refresh) {
+        AuctionPayments.submit(p, null, money, "collect", () -> {
+            CollectionBox.takeMoney(p.getUUID(), currency, money.amount());
+            if (AuctionPayments.online(p)) {
+                Msg.send(p, "ah.collected", "count", others + 1);
+                refresh.run();
+            }
+        });
+    }
+
     public static int collectAll(ServerPlayer p) {
+        if (AuctionPayments.blocked(p)) return -1;
+        Money escrow = null;
+        String currency = null;
         Economy e = Economy.get();
         int n = 0;
         if (e != null) {
@@ -298,6 +340,13 @@ public final class AhTrade {
                 if (cur.isEmpty()) continue;
                 BigInteger pay = Economy.payable(cur.get(), m.getValue());
                 if (pay.signum() <= 0) continue;
+                if (e.supportsEscrow(cur.get())) {
+                    if (escrow == null) {
+                        escrow = cur.get().of(pay);
+                        currency = m.getKey();
+                    }
+                    continue;
+                }
                 Result r = e.deposit(p.getUUID(), cur.get().of(pay), Cause.command("/ah collect", p.getUUID()));
                 if (r.success()) {
                     CollectionBox.takeMoney(p.getUUID(), m.getKey(), pay);
@@ -315,6 +364,10 @@ public final class AhTrade {
             n++;
         }
         p.containerMenu.broadcastChanges();
+        if (escrow != null) {
+            collect(p, escrow, currency, n, () -> {});
+            return -1;
+        }
         return n;
     }
 }
