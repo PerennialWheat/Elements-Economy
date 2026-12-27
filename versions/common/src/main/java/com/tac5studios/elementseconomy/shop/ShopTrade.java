@@ -112,7 +112,7 @@ public final class ShopTrade {
             }
         }
         if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopSaleEvent.Post(sale, receipt));
+            ShopEvents.notifyObservers(new ShopSaleEvent.Post(sale, receipt));
         }
     }
 
@@ -333,7 +333,7 @@ public final class ShopTrade {
             boughtMessage(p, fill, itemName, e.format(cost), freePrice);
             alert(p, s, "shop.alert_sold", fill, itemName, e.format(cost), freePrice);
             if (Features.on(Features.API, Features.API_EVENTS)) {
-                NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, s.id, r.item, fill, cost, true));
+                ShopEvents.notifyObservers(new ShopPurchaseEvent(p.getUUID(), null, s.id, r.item, fill, cost, true));
             }
             firePost(null, sale, receipt(sale, cur.get(), null, 0, null));
             afterBuy(p, level, s, r, itemName);
@@ -370,7 +370,7 @@ public final class ShopTrade {
         boughtMessage(p, fill, itemName, e.format(cost), freePrice);
         alert(p, s, "shop.alert_sold", fill, itemName, e.format(cost), freePrice);
         if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.owner, s.id, r.item, fill, cost, true));
+            ShopEvents.notifyObservers(new ShopPurchaseEvent(p.getUUID(), s.owner, s.id, r.item, fill, cost, true));
         }
         firePost(null, sale, receipt(sale, cur.get(), null, postStock, null));
         afterBuy(p, level, s, r, itemName);
@@ -393,7 +393,7 @@ public final class ShopTrade {
         boughtMessage(p, fill, itemName, e.format(cost), false);
         alert(p, s, "shop.alert_sold", fill, itemName, e.format(cost), false);
         if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, cost, true));
+            ShopEvents.notifyObservers(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, cost, true));
         }
         firePost(handler, sale, receipt(sale, cost.currency(), settlement, postStock, handler));
         afterBuy(p, level, s, r, itemName);
@@ -546,7 +546,7 @@ public final class ShopTrade {
             soldMessage(p, fill, itemName, e.format(offer), freePrice);
             alert(p, s, "shop.alert_bought", fill, itemName, e.format(offer), freePrice);
             if (Features.on(Features.API, Features.API_EVENTS)) {
-                NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, offer, false));
+                ShopEvents.notifyObservers(new ShopPurchaseEvent(p.getUUID(), s.admin ? null : s.owner, s.id, r.item, fill, offer, false));
             }
             firePost(handler, sale, receipt(sale, cur.get(), paid, postStock, handler));
             ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);

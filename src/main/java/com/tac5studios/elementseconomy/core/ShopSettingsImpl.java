@@ -7,6 +7,7 @@ import com.tac5studios.elementseconomy.servershop.ServerShop;
 import com.tac5studios.elementseconomy.servershop.ServerShops;
 import com.tac5studios.elementseconomy.shop.Shop;
 import com.tac5studios.elementseconomy.shop.ShopDisplays;
+import com.tac5studios.elementseconomy.shop.ShopEvents;
 import com.tac5studios.elementseconomy.shop.Shops;
 import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.Storage;
@@ -17,7 +18,6 @@ import com.tac5studios.elementsvault.shop.ShopSource;
 import com.tac5studios.elementsvault.shop.ShopToggleHandler;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
 
@@ -205,7 +205,7 @@ public final class ShopSettingsImpl implements ShopSettings {
 
     private static void fire(com.tac5studios.elementsvault.shop.ShopInfo info, ShopUpdatedEvent.Change change) {
         if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopUpdatedEvent(info, change, null, null));
+            ShopEvents.notifyObservers(new ShopUpdatedEvent(info, change, null, null));
         }
     }
 }

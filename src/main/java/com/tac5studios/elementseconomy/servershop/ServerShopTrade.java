@@ -133,7 +133,7 @@ public final class ServerShopTrade {
             }
         }
         if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new ShopSaleEvent.Post(sale, receipt));
+            ShopEvents.notifyObservers(new ShopSaleEvent.Post(sale, receipt));
         }
     }
 
@@ -269,7 +269,7 @@ public final class ServerShopTrade {
                 if (freePrice) Msg.send(p, "shop.bought_free", "count", fill, "item", itemName);
                 else Msg.send(p, "shop.bought", "count", fill, "item", itemName, "amount", e.format(total));
                 if (Features.on(Features.API, Features.API_EVENTS)) {
-                    NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, true));
+                    ShopEvents.notifyObservers(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, true));
                 }
                 firePost(handler, sale, receipt(sale, cur.get(), paid, postStock, handler));
                 ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
@@ -364,7 +364,7 @@ public final class ServerShopTrade {
             if (freePrice) Msg.send(p, "shop.sold_free", "count", fill, "item", itemName);
             else Msg.send(p, "shop.sold", "count", fill, "item", itemName, "amount", e.format(total));
             if (Features.on(Features.API, Features.API_EVENTS)) {
-                NeoForge.EVENT_BUS.post(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, false));
+                ShopEvents.notifyObservers(new ShopPurchaseEvent(p.getUUID(), null, "server:" + s.id, r.item, fill, total, false));
             }
             firePost(handler, sale, receipt(sale, cur.get(), paid, postStock, handler));
             ShopEvents.updated(s, ShopUpdatedEvent.Change.STOCK_CHANGED, r.key, null);
