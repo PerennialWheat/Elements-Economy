@@ -74,6 +74,10 @@ public final class CollectionBox {
                 && o.has("money") && o.getAsJsonObject("money").isEmpty());
     }
 
+    static JsonArray snapshotItems(UUID player) {
+        return box(player).getAsJsonArray("items");
+    }
+
     /** Readable items in the box, in order (unreadable ones are skipped here but kept). */
     public static List<ItemStack> items(UUID player, HolderLookup.Provider reg) {
         List<ItemStack> out = new ArrayList<>();
@@ -94,6 +98,15 @@ public final class CollectionBox {
             }
         }
         return out;
+    }
+
+    // Indices are in descending order. Save once, even for a large take-all.
+    static void removeTaken(UUID player, JsonArray before, JsonArray indices) {
+        JsonObject o = box(player);
+        JsonArray items = o.getAsJsonArray("items");
+        if (!items.equals(before)) throw new IllegalStateException("Auction box changed");
+        for (JsonElement index : indices) items.remove(index.getAsInt());
+        save(player, o);
     }
 
     /** Remove the item at a position (after it was given out). */

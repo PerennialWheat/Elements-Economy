@@ -84,24 +84,24 @@ public final class Auctions {
         server = null;
     }
 
-    // Only one escrow operation can be in flight. PlayerDataStorage logs and swallows
+    // Only one auction operation can be in flight. PlayerDataStorage logs and swallows
     // write errors, so require its post-write event before allowing the receipt to close.
-    private static ServerPlayer savingBuyer;
+    private static ServerPlayer savingPlayer;
 
-    static void saveBuyer(ServerPlayer buyer) {
-        savingBuyer = buyer;
+    static void saveInventory(ServerPlayer player) {
+        savingPlayer = player;
         try {
             var players = ServerLifecycleHooks.getCurrentServer().getPlayerList();
-            ((PlayerListAccessor) players).elementsEconomy$playerData().save(buyer);
-            if (savingBuyer != null) throw new IllegalStateException("Auction buyer save was not confirmed");
+            ((PlayerListAccessor) players).elementsEconomy$playerData().save(player);
+            if (savingPlayer != null) throw new IllegalStateException("Auction inventory save was not confirmed");
         } finally {
-            savingBuyer = null;
+            savingPlayer = null;
         }
     }
 
     @SubscribeEvent
     public static void onSaved(PlayerEvent.SaveToFile event) {
-        if (event.getEntity() == savingBuyer) savingBuyer = null;
+        if (event.getEntity() == savingPlayer) savingPlayer = null;
     }
 
     @SubscribeEvent

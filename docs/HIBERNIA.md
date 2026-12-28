@@ -50,6 +50,10 @@ The server checks the deadline when you confirm a purchase or bid. A transaction
 accepted before the deadline can finish afterward. Expired lots wait for the
 current payment to finish before settlement. A restart rebuilds the queue from
 stored listings, subject to the same pending journal checks.
+Listing and taking items wait for the player save and auction store. Keep
+holding the listed stack until confirmation. Take-all skips stacks that do
+not fit and pays any proceeds separately. If interrupted, ask staff to compare
+`pending.json` with `inventory.jsonl`, the saved player and the auction store.
 With Treasury escrow, a direct buy saves the buyer's player data before the
 receipt closes. If the player disconnects or loses inventory space while paying,
 check the collection box. The browse page refreshes after settlement if still open.

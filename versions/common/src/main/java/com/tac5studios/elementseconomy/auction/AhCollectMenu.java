@@ -98,10 +98,7 @@ public final class AhCollectMenu extends PagedMenu<AhCollectMenu.Entry> {
                 Msg.send(p, "shop.no_room");
                 return;
             }
-            p.getInventory().add(st.copy());
-            CollectionBox.removeItem(p.getUUID(), en.index());
-            p.containerMenu.broadcastChanges();
-            refresh();
+            AhTrade.withdraw(p, en.index(), now, this::refresh);
         }));
     }
 
@@ -109,7 +106,7 @@ public final class AhCollectMenu extends PagedMenu<AhCollectMenu.Entry> {
     protected void drawNav() {
         navButton(0, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
         navButton(5, Button.of(Icons.named(Items.HOPPER, Msg.menu("ah_menu.take_all")), (p, c) -> {
-            int n = AhTrade.collectAll(p);
+            int n = AhTrade.collectAll(p, this::refresh);
             if (n >= 0) Msg.send(p, n > 0 ? "ah.collected" : "ah.nothing", "count", n);
             refresh();
         }));

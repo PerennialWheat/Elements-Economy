@@ -1,5 +1,6 @@
 package com.tac5studios.elementseconomy.auction;
 
+import com.google.gson.JsonObject;
 import com.tac5studios.elementseconomy.config.AuctionConfig;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
@@ -8,6 +9,7 @@ import com.tac5studios.elementseconomy.messages.Msg;
 import com.tac5studios.elementseconomy.perms.Perm;
 import com.tac5studios.elementseconomy.shop.ShopStock;
 import com.tac5studios.elementseconomy.shop.ShopTrade;
+import com.tac5studios.elementseconomy.storage.ItemData;
 import com.tac5studios.elementseconomy.storage.TransactionLog;
 import com.tac5studios.elementsvault.Cause;
 import com.tac5studios.elementsvault.Currency;
@@ -24,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -119,15 +122,33 @@ public final class AhTrade {
         l.price = price;
         l.created = System.currentTimeMillis();
         l.ends = l.created + hours * 3_600_000L;
-        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        Auctions.add(l);
-
-        Msg.send(p, "ah.listed", "count", qty, "item", l.item.getHoverName().getString(), "amount", fmt(e, cur, price));
-        TransactionLog.add("AH_LIST", l.sellerName + " listed " + qty + "x " + l.item.getHoverName().getString()
-                + (auction ? " (auction from " : " (") + fmt(e, cur, price) + (auction ? ")" : " each)") + " listing " + l.id);
-        if (Features.on(Features.API, Features.API_EVENTS)) {
-            NeoForge.EVENT_BUS.post(new AuctionListedEvent(p.getUUID(), l.id, l.item.copyWithCount(qty), cur.of(price), auction));
+        l.itemJson = ItemData.write(l.item, Auctions.registries());
+        ItemStack decoded = ItemData.read(l.itemJson, Auctions.registries());
+        if (decoded == null || !ItemStack.matches(decoded, l.item)) {
+            Msg.send(p, "ah.item_unreadable");
+            return false;
         }
+        JsonObject row = new JsonObject();
+        row.addProperty("listing", l.id);
+        row.add("deposit", l.toJson());
+        AuctionPayments.inventory(p, "list", row, () -> {
+            // The player may have swapped slots or changed the stack while intent was written.
+            if (!ItemStack.matches(p.getMainHandItem(), l.item.copyWithCount(qty))) {
+                Msg.send(p, "ah.hold_item");
+                return 0;
+            }
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            Auctions.add(l);
+            return 1;
+        }, moved -> {
+            if (moved == 0) return;
+            if (AuctionPayments.online(p)) Msg.send(p, "ah.listed", "count", qty, "item", l.item.getHoverName().getString(), "amount", fmt(e, cur, price));
+            TransactionLog.add("AH_LIST", l.sellerName + " listed " + qty + "x " + l.item.getHoverName().getString()
+                    + (auction ? " (auction from " : " (") + fmt(e, cur, price) + (auction ? ")" : " each)") + " listing " + l.id);
+            if (Features.on(Features.API, Features.API_EVENTS)) {
+                NeoForge.EVENT_BUS.post(new AuctionListedEvent(p.getUUID(), l.id, l.item.copyWithCount(qty), cur.of(price), auction));
+            }
+        });
         return true;
     }
 
@@ -200,7 +221,7 @@ public final class AhTrade {
             }
             left -= n;
         }
-        if (escrow && direct) Auctions.saveBuyer(p);
+        if (escrow && direct) Auctions.saveInventory(p);
         p.containerMenu.broadcastChanges();
 
         l.left -= count;
@@ -344,11 +365,52 @@ public final class AhTrade {
     }
 
     public static int collectAll(ServerPlayer p) {
+        return collectAll(p, () -> {});
+    }
+
+    static int collectAll(ServerPlayer p, Runnable refresh) {
         if (AuctionPayments.blocked(p)) return -1;
+        var items = CollectionBox.items(p.getUUID(), Auctions.registries());
+        if (items.stream().noneMatch(st -> !st.isEmpty())) return collectMoney(p, 0, refresh);
+        withdraw(p, -1, items, refresh);
+        return -1;
+    }
+
+    // A negative index means take all stacks that fit, in reverse box order.
+    static void withdraw(ServerPlayer p, int index, List<ItemStack> items, Runnable refresh) {
+        JsonObject row = new JsonObject();
+        row.addProperty("index", index);
+        row.add("boxBefore", CollectionBox.snapshotItems(p.getUUID()));
+        AuctionPayments.inventory(p, "withdraw", row, () -> {
+            var taken = new com.google.gson.JsonArray();
+            var inventory = ShopTrade.inventory(p);
+            int moved = 0;
+            for (int i = items.size() - 1; i >= 0; i--) {
+                if (index >= 0 && i != index) continue;
+                ItemStack st = items.get(i);
+                if (st.isEmpty() || ShopStock.room(inventory, st, st.getCount()) < st.getCount()) continue;
+                if (!ShopStock.insert(inventory, st, false).isEmpty())
+                    throw new IllegalStateException("Incomplete auction withdrawal");
+                taken.add(i);
+                moved++;
+            }
+            if (moved > 0) CollectionBox.removeTaken(p.getUUID(), row.getAsJsonArray("boxBefore"), taken);
+            row.add("indices", taken);
+            return moved;
+        }, moved -> {
+            if (!AuctionPayments.online(p) || !p.isAlive()) return;
+            if (index < 0) {
+                int n = collectMoney(p, moved, refresh);
+                if (n >= 0) Msg.send(p, n > 0 ? "ah.collected" : "ah.nothing", "count", n);
+            } else if (moved == 0) Msg.send(p, "shop.no_room");
+            refresh.run();
+        });
+    }
+
+    private static int collectMoney(ServerPlayer p, int n, Runnable refresh) {
         Money escrow = null;
         String currency = null;
         Economy e = Economy.get();
-        int n = 0;
         if (e != null) {
             for (Map.Entry<String, BigInteger> m : CollectionBox.money(p.getUUID()).entrySet()) {
                 ResourceLocation id = ResourceLocation.tryParse(m.getKey());
@@ -370,18 +432,8 @@ public final class AhTrade {
                 }
             }
         }
-        var items = CollectionBox.items(p.getUUID(), Auctions.registries());
-        for (int i = items.size() - 1; i >= 0; i--) {
-            ItemStack st = items.get(i);
-            if (st.isEmpty()) continue;
-            if (ShopStock.room(ShopTrade.inventory(p), st, st.getCount()) < st.getCount()) continue;
-            p.getInventory().add(st.copy());
-            CollectionBox.removeItem(p.getUUID(), i);
-            n++;
-        }
-        p.containerMenu.broadcastChanges();
         if (escrow != null) {
-            collect(p, escrow, currency, n, () -> {});
+            collect(p, escrow, currency, n, refresh);
             return -1;
         }
         return n;

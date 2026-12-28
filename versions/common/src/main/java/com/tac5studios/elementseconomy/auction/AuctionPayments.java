@@ -12,19 +12,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 
 /** Serialize auction mutations across the ledger and two independently saved collections.
  * Never infer delivery from a ledger commit or replay an uncertain collection. */
 public final class AuctionPayments {
-    private static final Path DIR = FMLPaths.GAMEDIR.get().resolve("elements_economy/auction-audit");
-    private static final Path PENDING = DIR.resolve("pending.json");
+    private static final AuctionJournal JOURNAL = new AuctionJournal(FMLPaths.GAMEDIR.get().resolve("elements_economy/auction-audit"));
+    private static final Path PENDING = JOURNAL.pending();
     private static boolean locked;
     private static boolean review;
 
@@ -61,6 +60,33 @@ public final class AuctionPayments {
         submit(staff, listing, null, staff == null ? "finish" : "remove", apply);
     }
 
+    // Hold the same lock as payments. Persist intent before touching inventory and
+    // wait for both saves before acknowledging. Never replay an ambiguous transfer.
+    static void inventory(ServerPlayer player, String action, JsonObject row, IntSupplier move, IntConsumer confirmed) {
+        if (locked) throw new IllegalStateException("Concurrent auction mutation");
+        var server = ServerLifecycleHooks.getCurrentServer();
+        var store = Storage.get();
+        UUID operation = UUID.randomUUID();
+        row.addProperty("operation", operation.toString());
+        row.addProperty("time", System.currentTimeMillis());
+        row.addProperty("action", action);
+        row.addProperty("actor", player.getUUID().toString());
+        locked = true;
+        JOURNAL.inventory(store, server, row, () -> {
+            if (store != Storage.get() || !server.isRunning()) throw new IllegalStateException("Auction stopped");
+            return online(player) && player.isAlive() ? move.getAsInt() : 0;
+        }, () -> {
+            Auctions.saveInventory(player);
+            player.containerMenu.broadcastChanges();
+        }).whenCompleteAsync((count, error) -> {
+            complete(player, operation, error);
+            if (error == null) confirmed.accept(count);
+        }, server).exceptionally(error -> {
+            if (!review) ElementsEconomy.LOGGER.error("Auction notification failed for {}", operation, error);
+            return null;
+        });
+    }
+
     static CompletableFuture<Void> submit(ServerPlayer player, Listing listing, Money money, String action, Runnable apply) {
         if (locked) throw new IllegalStateException("Concurrent auction mutation");
         locked = true;
@@ -87,7 +113,7 @@ public final class AuctionPayments {
         var beneficiary = credit ? player.getUUID() : action.equals("remove") || action.equals("bid")
                 ? listing.topBidder : listing.seller;
         var before = balance(beneficiary, currency);
-        return store.auctionCheckpoint(() -> write(row, false)).thenComposeAsync(ignored -> {
+        return store.auctionCheckpoint(() -> JOURNAL.begin(row)).thenComposeAsync(ignored -> {
             if (store != Storage.get() || economy != Economy.get() || !server.isRunning()
                     || (listing != null && Auctions.get(listing.id) != listing))
                 throw new IllegalStateException("Auction state changed");
@@ -110,33 +136,20 @@ public final class AuctionPayments {
                 row.addProperty("boxOwner", beneficiary.toString());
                 row.addProperty("boxDelta", balance(beneficiary, currency).subtract(before));
             }
-            return store.auctionCheckpoint(() -> write(row, true));
-        }, server).whenCompleteAsync((ignored, error) -> {
-            if (error == null) locked = false;
-            else {
-                review = true;
-                ElementsEconomy.LOGGER.error("Auction {} suspended. Reconcile {} before restarting.", operation, PENDING, error);
-                if (player != null && online(player)) blocked(player);
-            }
-        }, server);
+            return store.auctionCheckpoint(() -> JOURNAL.commit(row, "receipts.jsonl"));
+        }, server).whenCompleteAsync((ignored, error) -> complete(player, operation, error), server);
+    }
+
+    private static void complete(ServerPlayer player, UUID operation, Throwable error) {
+        if (error == null) locked = false;
+        else {
+            review = true;
+            ElementsEconomy.LOGGER.error("Auction {} suspended. Reconcile {} before restarting.", operation, PENDING, error);
+            if (player != null && online(player)) blocked(player);
+        }
     }
 
     private static java.math.BigInteger balance(UUID id, String currency) {
         return id == null ? java.math.BigInteger.ZERO : CollectionBox.money(id).getOrDefault(currency, java.math.BigInteger.ZERO);
-    }
-
-    private static void write(JsonObject row, boolean done) {
-        try {
-            Files.createDirectories(DIR);
-            if (done) {
-                Files.writeString(DIR.resolve("receipts.jsonl"), row + "\n", StandardOpenOption.CREATE,
-                        StandardOpenOption.APPEND, StandardOpenOption.SYNC);
-                Files.delete(PENDING);
-            } else {
-                Files.writeString(PENDING, row.toString(), StandardOpenOption.CREATE_NEW, StandardOpenOption.SYNC);
-            }
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
     }
 }
