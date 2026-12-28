@@ -157,7 +157,11 @@ public final class ShopRegistryImpl implements ShopRegistry {
     }
 
     private static StockSnapshot stock(ServerLevel level, Shop s) {
-        List<OfferStock> offers = new ArrayList<>();
+        // Reuse only within this synchronous snapshot. Trades and later reads must
+        // resolve capabilities again after a chunk, binding or container change.
+        var container = ShopStock.shop(level, s);
+        var vault = ShopStock.vault(level, s);
+        List<OfferStock> offers = new ArrayList<>(s.rows.size());
         for (ShopRow r : s.rows.values()) {
             int inShop = 0;
             int inVault = 0;
@@ -165,10 +169,10 @@ public final class ShopRegistryImpl implements ShopRegistry {
             int room = 0;
             int capacity = 0;
             if (r.item != null) {
-                inShop = ShopStock.countShop(level, s, r);
-                inVault = ShopStock.countVault(level, s, r);
+                inShop = ShopStock.count(container, r.item);
+                inVault = ShopStock.count(vault, r.item);
                 if (r.buyListed()) available = ShopStock.available(inShop, inVault);
-                capacity = ShopStock.roomForSold(level, s, r, Integer.MAX_VALUE / 2);
+                capacity = ShopStock.snapshotCapacity(container, vault, r, Integer.MAX_VALUE / 2);
                 if (r.sellListed()) room = capacity;
             }
             offers.add(new OfferStock(r.key, inShop, inVault, available, room, capacity));

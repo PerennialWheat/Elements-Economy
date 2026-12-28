@@ -153,6 +153,15 @@ public final class ShopStock {
         return n;
     }
 
+    /** Snapshot only. Both handlers have already been resolved for this read. */
+    public static int snapshotCapacity(@Nullable Slots shop, @Nullable Slots vault, ShopRow row, int want) {
+        int n = room(shop, row.item, want);
+        if (n < want && Features.on(Features.STOCK_VAULTS, Features.SV_OVERFLOW_SALES)) {
+            n += room(vault, row.item, want - n);
+        }
+        return n;
+    }
+
     /** SELL: store items bought from a player, shop first, then the vault. Returns what didn't fit. */
     public static ItemStack storeSold(Level level, Shop s, ItemStack stack) {
         ItemStack left = insert(shop(level, s), stack, false);
