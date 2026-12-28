@@ -143,7 +143,7 @@ public final class AhTrade {
         int count = l.left;
         Economy e = Economy.get();
         Optional<Currency> cur = Auctions.currency(l);
-        if (e == null || cur.isEmpty() || !l.active() || l.auction || l.item == null) {
+        if (e == null || cur.isEmpty() || !l.openAt(System.currentTimeMillis()) || l.auction || l.item == null) {
             Msg.send(p, "ah.gone");
             return false;
         }
@@ -221,7 +221,7 @@ public final class AhTrade {
         }
         Economy e = Economy.get();
         Optional<Currency> cur = Auctions.currency(l);
-        if (e == null || cur.isEmpty() || !l.active() || !l.auction || l.item == null) {
+        if (e == null || cur.isEmpty() || !l.openAt(System.currentTimeMillis()) || !l.auction || l.item == null) {
             Msg.send(p, "ah.gone");
             return false;
         }
@@ -265,7 +265,7 @@ public final class AhTrade {
     /** Seller cancels: items go back to their collection box. Auctions with bids can't be cancelled. */
     public static boolean cancel(ServerPlayer p, Listing l) {
         if (AuctionPayments.blocked(p)) return false;
-        if (!l.active() || !l.seller.equals(p.getUUID())) {
+        if (!l.openAt(System.currentTimeMillis()) || !l.seller.equals(p.getUUID())) {
             Msg.send(p, "ah.gone");
             return false;
         }

@@ -47,7 +47,7 @@ public final class AhBidMenu extends Menu {
         for (int i = 0; i < size(); i++) set(i, Button.display(Icons.filler()));
         Economy e = Economy.get();
         Optional<Currency> cur = Auctions.currency(listing);
-        if (e == null || cur.isEmpty() || !listing.active()) {
+        if (e == null || cur.isEmpty() || !listing.openAt(System.currentTimeMillis())) {
             set(13, Button.display(Icons.named(Items.BARRIER, Msg.menu("ah_menu.gone"))));
             set(18, Button.of(Icons.named(Items.ARROW, Msg.menu("shop_menu.back")), (p, c) -> back.open(p)));
             return;
@@ -109,7 +109,7 @@ public final class AhBidMenu extends Menu {
         var server = viewer.server;
         int tick = server.getTickCount();
         preview.get().whenComplete((amount, failure) -> server.tell(new TickTask(tick, () -> {
-            if (failure == null && current == drawId && Economy.get() == e && listing.active())
+            if (failure == null && current == drawId && Economy.get() == e && listing.openAt(System.currentTimeMillis()))
                 showBid(e, c0, e.format(c0.of(amount)));
         })));
     }

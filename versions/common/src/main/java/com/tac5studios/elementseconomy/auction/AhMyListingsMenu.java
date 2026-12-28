@@ -46,13 +46,14 @@ public final class AhMyListingsMenu extends PagedMenu<Listing> {
     protected void drawEntry(Listing l, int row) {
         Economy e = Economy.get();
         Optional<Currency> cur = Auctions.currency(l);
+        boolean open = l.openAt(System.currentTimeMillis());
         String status = switch (l.status) {
-            case ACTIVE -> "ah_menu.status_active";
+            case ACTIVE -> open ? "ah_menu.status_active" : "ah_menu.ended";
             case SOLD -> "ah_menu.status_sold";
             case EXPIRED -> "ah_menu.status_expired";
             case CANCELLED -> "ah_menu.status_cancelled";
         };
-        set(row, 0, Button.display(Icons.named(l.active() ? Items.LIME_DYE : Items.GRAY_DYE, Msg.menu(status))));
+        set(row, 0, Button.display(Icons.named(open ? Items.LIME_DYE : Items.GRAY_DYE, Msg.menu(status))));
         set(row, 1, Button.display(l.item.copyWithCount(Math.max(1, Math.min(64, l.quantity)))));
         set(row, 2, Button.display(Icons.named(Items.CHEST, Msg.menu("ah_menu.lot", "count", l.quantity))));
         if (e != null && cur.isPresent()) {
@@ -66,7 +67,7 @@ public final class AhMyListingsMenu extends PagedMenu<Listing> {
         }
         set(row, 5, Button.display(Icons.filler()));
         set(row, 6, Button.display(Icons.filler()));
-        if (l.active() && Features.on(Features.AH_CANCEL) && Perm.has(viewer, Perm.AH_CANCEL)) {
+        if (open && Features.on(Features.AH_CANCEL) && Perm.has(viewer, Perm.AH_CANCEL)) {
             set(row, 7, Button.of(Icons.named(Items.LAVA_BUCKET, Msg.menu("ah_menu.cancel"),
                     List.of(Msg.menu(l.auction && l.bids > 0 ? "ah_menu.cancel_has_bids" : "ah_menu.cancel_hint"))), (p, c) ->
                     ConfirmMenu.ask(p, l.item.copyWithCount(1), List.of(Msg.menu("ah_menu.cancel_hint")), who -> {
@@ -76,7 +77,7 @@ public final class AhMyListingsMenu extends PagedMenu<Listing> {
         } else {
             set(row, 7, Button.display(Icons.filler()));
         }
-        set(row, 8, Button.display(Icons.named(Items.CLOCK, Msg.menu(l.active() ? "ah_menu.time_left" : "ah_menu.ended",
+        set(row, 8, Button.display(Icons.named(Items.CLOCK, Msg.menu(open ? "ah_menu.time_left" : "ah_menu.ended",
                 "time", AhBrowseMenu.timeLeft(l.ends)))));
     }
 

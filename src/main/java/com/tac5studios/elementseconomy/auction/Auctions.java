@@ -50,12 +50,13 @@ public final class Auctions {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static HolderLookup.Provider registries;
     private static MinecraftServer server;
-    private static int ticks;
+    private static final ExpiryQueue EXPIRY = new ExpiryQueue();
 
     private Auctions() {}
 
     @SubscribeEvent
     public static void onStarted(ServerStartedEvent e) {
+        EXPIRY.reset();
         LISTINGS.clear();
         server = e.getServer();
         registries = server.registryAccess();
@@ -76,6 +77,7 @@ public final class Auctions {
 
     @SubscribeEvent
     public static void onStopping(ServerStoppingEvent e) {
+        EXPIRY.reset();
         LISTINGS.clear();
         server = null;
     }
@@ -88,26 +90,32 @@ public final class Auctions {
         }
     }
 
-    /** Ends listings whose time is up (every second) and clears old history (every minute). */
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post e) {
-        if (++ticks % 20 != 0 || !Features.on(Features.AUCTION) || !Storage.running()) return;
-        long now = System.currentTimeMillis();
-        for (Listing l : new ArrayList<>(LISTINGS.values())) {
-            // A listing whose item can't be read (its mod was removed) waits until the mod is back.
-            if (AuctionPayments.busy() || !Storage.get().auctionDataAvailable() || com.tac5studios.elementseconomy.storage.StorageConvert.running()) return;
-            if (l.active() && l.item != null && now >= l.ends) AuctionPayments.close(l, null, () -> finish(l));
+        if (!EXPIRY.advanceTick()) return;
+        if (!Features.on(Features.AUCTION) || !Storage.running()) {
+            EXPIRY.reset();
+            return;
         }
-        if (ticks >= 20 * 60) {
-            ticks = 0;
+        if (blocked()) return;
+        long now = System.currentTimeMillis();
+        if (EXPIRY.takeCleanup()) {
             long keep = AuctionConfig.HISTORY_DAYS.get() * 86_400_000L;
-            for (Listing l : new ArrayList<>(LISTINGS.values())) {
-                if (!l.active() && now - l.closed > keep) {
-                    LISTINGS.remove(l.id);
+            for (Listing l : LISTINGS.values()) {
+                if (!l.active() && now - l.closed > keep && LISTINGS.remove(l.id, l)) {
                     Storage.get().remove(Collections.LISTINGS, l.id);
                 }
             }
         }
+        EXPIRY.drain(LISTINGS, now, Auctions::blocked, l -> {
+            // Wait for an unreadable item until its mod is back.
+            if (l.item != null) AuctionPayments.close(l, null, () -> finish(l));
+        });
+    }
+
+    private static boolean blocked() {
+        return AuctionPayments.busy() || !Storage.get().auctionDataAvailable()
+                || com.tac5studios.elementseconomy.storage.StorageConvert.running();
     }
 
     // ---------- lookups ----------
@@ -127,7 +135,8 @@ public final class Auctions {
 
     public static List<Listing> active() {
         List<Listing> out = new ArrayList<>();
-        for (Listing l : LISTINGS.values()) if (l.active() && l.item != null) out.add(l);
+        long now = System.currentTimeMillis();
+        for (Listing l : LISTINGS.values()) if (l.openAt(now) && l.item != null) out.add(l);
         return out;
     }
 

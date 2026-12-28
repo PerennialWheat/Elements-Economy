@@ -49,6 +49,11 @@ public final class Listing {
         return status == Status.ACTIVE;
     }
 
+    // Expiry stops new trades immediately. ACTIVE remains set until settlement finishes.
+    boolean openAt(long now) {
+        return active() && now < ends;
+    }
+
     JsonObject toJson() {
         JsonObject o = new JsonObject();
         o.addProperty("seller", seller.toString());

@@ -46,6 +46,10 @@ events. Direct edits can lag until the recovery sweep (five minutes by default)
 or the next chunk load.
 
 The auction house serializes financial changes. Wait for confirmation.
+The server checks the deadline when you confirm a purchase or bid. A transaction
+accepted before the deadline can finish afterward. Expired lots wait for the
+current payment to finish before settlement. A restart rebuilds the queue from
+stored listings, subject to the same pending journal checks.
 An outbid amount goes to the collection box, even on a self-raise.
 If a payment needs review, preserve the operation ID and both stores.
 Use [financial recovery](https://github.com/PerennialWheat/hibernia-economy/blob/neoforge/economy-explorer/docs/admin/financial-recovery.md)
