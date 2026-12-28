@@ -50,6 +50,9 @@ The server checks the deadline when you confirm a purchase or bid. A transaction
 accepted before the deadline can finish afterward. Expired lots wait for the
 current payment to finish before settlement. A restart rebuilds the queue from
 stored listings, subject to the same pending journal checks.
+With Treasury escrow, a direct buy saves the buyer's player data before the
+receipt closes. If the player disconnects or loses inventory space while paying,
+check the collection box. The browse page refreshes after settlement if still open.
 An outbid amount goes to the collection box, even on a self-raise.
 If a payment needs review, preserve the operation ID and both stores.
 Use [financial recovery](https://github.com/PerennialWheat/hibernia-economy/blob/neoforge/economy-explorer/docs/admin/financial-recovery.md)

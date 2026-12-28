@@ -186,7 +186,8 @@ public final class AhBrowseMenu extends TradeTable<Listing> {
                     return;
                 }
                 ConfirmMenu.ask(p, l.item.copyWithCount(Math.max(1, Math.min(64, l.left))), t8.subList(0, t8.size() - 1), who -> {
-                    AhTrade.buy(who, l);
+                    // The browse page can reopen before escrow commits. Refresh only if still open.
+                    AhTrade.buy(who, l, this::refresh);
                     open(who);
                 }, this::open);
             }));

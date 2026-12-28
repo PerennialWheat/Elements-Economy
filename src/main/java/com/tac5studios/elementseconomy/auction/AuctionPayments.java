@@ -61,7 +61,7 @@ public final class AuctionPayments {
         submit(staff, listing, null, staff == null ? "finish" : "remove", apply);
     }
 
-    static void submit(ServerPlayer player, Listing listing, Money money, String action, Runnable apply) {
+    static CompletableFuture<Void> submit(ServerPlayer player, Listing listing, Money money, String action, Runnable apply) {
         if (locked) throw new IllegalStateException("Concurrent auction mutation");
         locked = true;
         UUID operation = UUID.randomUUID();
@@ -87,7 +87,7 @@ public final class AuctionPayments {
         var beneficiary = credit ? player.getUUID() : action.equals("remove") || action.equals("bid")
                 ? listing.topBidder : listing.seller;
         var before = balance(beneficiary, currency);
-        store.auctionCheckpoint(() -> write(row, false)).thenComposeAsync(ignored -> {
+        return store.auctionCheckpoint(() -> write(row, false)).thenComposeAsync(ignored -> {
             if (store != Storage.get() || economy != Economy.get() || !server.isRunning()
                     || (listing != null && Auctions.get(listing.id) != listing))
                 throw new IllegalStateException("Auction state changed");

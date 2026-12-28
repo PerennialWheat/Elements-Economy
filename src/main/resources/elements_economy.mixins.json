@@ -5,6 +5,7 @@
   "plugin": "com.tac5studios.elementseconomy.integration.MixinGate",
   "compatibilityLevel": "JAVA_21",
   "server": [
+    "PlayerListAccessor",
     "ServerPlayerGameModeMixin",
     "CreateDrillMixin",
     "CreateMovingDrillMixin"

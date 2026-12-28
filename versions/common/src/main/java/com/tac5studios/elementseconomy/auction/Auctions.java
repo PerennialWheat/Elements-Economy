@@ -6,6 +6,7 @@ import com.tac5studios.elementseconomy.config.AuctionConfig;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.core.Economy;
 import com.tac5studios.elementseconomy.messages.Msg;
+import com.tac5studios.elementseconomy.mixin.PlayerListAccessor;
 import com.tac5studios.elementseconomy.storage.Collections;
 import com.tac5studios.elementseconomy.storage.ItemData;
 import com.tac5studios.elementseconomy.storage.Storage;
@@ -24,6 +25,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
@@ -80,6 +82,26 @@ public final class Auctions {
         EXPIRY.reset();
         LISTINGS.clear();
         server = null;
+    }
+
+    // Only one escrow operation can be in flight. PlayerDataStorage logs and swallows
+    // write errors, so require its post-write event before allowing the receipt to close.
+    private static ServerPlayer savingBuyer;
+
+    static void saveBuyer(ServerPlayer buyer) {
+        savingBuyer = buyer;
+        try {
+            var players = ServerLifecycleHooks.getCurrentServer().getPlayerList();
+            ((PlayerListAccessor) players).elementsEconomy$playerData().save(buyer);
+            if (savingBuyer != null) throw new IllegalStateException("Auction buyer save was not confirmed");
+        } finally {
+            savingBuyer = null;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onSaved(PlayerEvent.SaveToFile event) {
+        if (event.getEntity() == savingBuyer) savingBuyer = null;
     }
 
     @SubscribeEvent

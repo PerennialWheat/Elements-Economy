@@ -135,6 +135,10 @@ public final class AhTrade {
 
     /** Buys the whole listing (amounts are fixed in the auction house). */
     public static boolean buy(ServerPlayer p, Listing l) {
+        return buy(p, l, () -> {});
+    }
+
+    static boolean buy(ServerPlayer p, Listing l, Runnable refresh) {
         if (AuctionPayments.blocked(p)) return false;
         if (!Perm.has(p, Perm.AH_BUY)) {
             Msg.send(p, "general.no_permission");
@@ -161,7 +165,8 @@ public final class AhTrade {
             return false;
         }
         if (e.supportsEscrow(cur.get())) {
-            AuctionPayments.submit(p, l, cur.get().of(total), "buy", () -> bought(p, l, count, total, e, cur));
+            AuctionPayments.submit(p, l, cur.get().of(total), "buy", () -> bought(p, l, count, total, e, cur, true))
+                    .thenRun(refresh);
             return true;
         }
         Money have = e.spendable(p.getUUID(), cur.get());
@@ -174,22 +179,28 @@ public final class AhTrade {
             Msg.send(p, "shop.not_enough", "amount", fmt(e, cur.get(), total), "balance", e.format(have));
             return false;
         }
-        bought(p, l, count, total, e, cur);
+        bought(p, l, count, total, e, cur, false);
         return true;
     }
 
-    private static void bought(ServerPlayer p, Listing l, int count, BigInteger total, Economy e, Optional<Currency> cur) {
+    private static void bought(ServerPlayer p, Listing l, int count, BigInteger total, Economy e, Optional<Currency> cur, boolean escrow) {
         int left = count;
         if (!AuctionPayments.online(p) || ShopStock.room(ShopTrade.inventory(p), l.item, count) < count) {
             CollectionBox.addItems(p.getUUID(), l.item, count, Auctions.registries());
             left = 0;
         }
+        boolean direct = left > 0;
         while (left > 0) {
             int n = Math.min(left, l.item.getMaxStackSize());
             ItemStack st = l.item.copyWithCount(n);
-            if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false);
+            boolean added = p.getInventory().add(st);
+            if (!st.isEmpty()) {
+                if (escrow) CollectionBox.addItems(p.getUUID(), st, st.getCount(), Auctions.registries());
+                else if (!added) p.drop(st, false);
+            }
             left -= n;
         }
+        if (escrow && direct) Auctions.saveBuyer(p);
         p.containerMenu.broadcastChanges();
 
         l.left -= count;
@@ -214,6 +225,10 @@ public final class AhTrade {
     // ---------- bid ----------
 
     public static boolean bid(ServerPlayer p, Listing l, BigInteger amount) {
+        return bid(p, l, amount, () -> {});
+    }
+
+    static boolean bid(ServerPlayer p, Listing l, BigInteger amount, Runnable refresh) {
         if (AuctionPayments.blocked(p)) return false;
         if (!Perm.has(p, Perm.AH_BID)) {
             Msg.send(p, "general.no_permission");
@@ -235,7 +250,8 @@ public final class AhTrade {
             return false;
         }
         if (e.supportsEscrow(cur.get())) {
-            AuctionPayments.submit(p, l, cur.get().of(amount), "bid", () -> bidPaid(p, l, amount, e, cur));
+            AuctionPayments.submit(p, l, cur.get().of(amount), "bid", () -> bidPaid(p, l, amount, e, cur))
+                    .thenRun(refresh);
             return true;
         }
         Result paid = e.pay(p.getUUID(), cur.get().of(amount), Cause.auction(l.id, p.getUUID()).withReason("bid"));

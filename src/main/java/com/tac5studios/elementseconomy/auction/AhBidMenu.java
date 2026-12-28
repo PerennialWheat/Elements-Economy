@@ -84,7 +84,7 @@ public final class AhBidMenu extends Menu {
                 List.of(Msg.menu("ah_menu.your_bid", "amount", e.format(c0.of(bid))), Msg.menu("ah_menu.bid_held"))), (p, c) -> {
             BigInteger amount = bid;
             ConfirmMenu.ask(p, listing.item.copyWithCount(1), List.of(Msg.menu("ah_menu.your_bid", "amount", e.format(c0.of(amount)))), who -> {
-                AhTrade.bid(who, listing, amount);
+                AhTrade.bid(who, listing, amount, back::refresh);
                 back.open(who);
             }, this::open);
         }));
