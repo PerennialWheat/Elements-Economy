@@ -44,7 +44,7 @@ public final class StockVaults {
     }
 
     private static final Map<String, Link> LINKS = new ConcurrentHashMap<>();
-    private static int ticks;
+    private static final ShopCycle restocks = new ShopCycle();
 
     private StockVaults() {}
 
@@ -146,16 +146,19 @@ public final class StockVaults {
         level.invalidateCapabilities(controller);
     }
 
+    static void resetRestocks() {
+        restocks.clear();
+    }
+
     // ---------- restocking ----------
 
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post e) {
         if (!Features.on(Features.STOCK_VAULTS, Features.SV_AUTO_RESTOCK)) return;
-        if (++ticks < ShopConfig.RESTOCK_SECONDS.get() * 20) return;
-        ticks = 0;
         MinecraftServer server = e.getServer();
-        for (Shop s : Shops.all()) {
-            if (s.vault != null && !s.admin) restock(server, s);
+        for (String id : restocks.next(StockChanges.linkedIds(), ShopConfig.RESTOCK_SECONDS.get() * 20)) {
+            Shop s = Shops.get(id);
+            if (s != null && s.vault != null && !s.admin) restock(server, s);
         }
     }
 

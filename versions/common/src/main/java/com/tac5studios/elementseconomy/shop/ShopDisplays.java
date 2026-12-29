@@ -59,7 +59,7 @@ public final class ShopDisplays {
     }
 
     private static final Map<String, Front> FRONTS = new HashMap<>();
-    private static int ticks;
+    private static final ShopCycle cycle = new ShopCycle();
 
     private ShopDisplays() {}
 
@@ -75,24 +75,28 @@ public final class ShopDisplays {
     public static void onStopping(ServerStoppingEvent e) {
         for (Front f : FRONTS.values()) discard(f);
         FRONTS.clear();
+        cycle.clear();
     }
 
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post e) {
-        if (++ticks < 20) return; // once a second
-        ticks = 0;
+        boolean start = cycle.starting();
+        List<String> due = cycle.next(Shops.ids(), 20);
         MinecraftServer server = e.getServer();
         boolean showItem = Features.on(Features.PLAYER_SHOPS, Features.PS_DISPLAY);
         boolean showSign = Features.on(Features.PLAYER_SHOPS, Features.PS_SIGN);
 
         // Fronts of removed shops go away.
-        FRONTS.entrySet().removeIf(en -> {
+        if (start) FRONTS.entrySet().removeIf(en -> {
             if (Shops.get(en.getKey()) != null) return false;
             discard(en.getValue());
             return true;
         });
 
-        for (Shop s : Shops.all()) {
+        boolean spawned = false;
+        for (String id : due) {
+            Shop s = Shops.get(id);
+            if (s == null) continue;
             ServerLevel level = server.getLevel(s.dimension);
             if (level == null || !level.isLoaded(s.pos()) || !(showItem || showSign)) {
                 Front f = FRONTS.remove(s.id);
@@ -102,12 +106,14 @@ public final class ShopDisplays {
             if (level.players().isEmpty()) continue;
             Front f = FRONTS.computeIfAbsent(s.id, k -> new Front());
             try {
+                var previous = f.item;
                 update(level, s, f, showItem && s.hologram, showSign);
+                spawned |= f.item != null && previous != f.item;
             } catch (RuntimeException ex) {
                 ElementsEconomy.LOGGER.warn("[Economy] Shop display for {} failed: {}", s.id, ex.toString());
             }
         }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+        if (start || spawned) for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (ShopSettingsImpl.previewHidden(player.getUUID())) hideFor(player);
         }
     }
@@ -176,7 +182,7 @@ public final class ShopDisplays {
     private static void update(ServerLevel level, Shop s, Front f, boolean showItem, boolean showSign) {
         Vec3 top = top(s);
         double itemScale = ShopSettingsImpl.previewScale();
-        List<ShopRow> rows = s.open && (showItem || showSign) ? featured(level, s) : List.of();
+        List<ShopRow> rows = s.open && (showItem || showSign) ? featured(level, s, showItem) : List.of();
         Status status = !s.open ? Status.CLOSED : rows.isEmpty() ? Status.EMPTY : Status.OPEN;
 
         // Floating item
@@ -225,13 +231,16 @@ public final class ShopDisplays {
     enum Status { OPEN, CLOSED, EMPTY }
 
     /** Rows a customer could trade right now on at least one side. */
-    private static List<ShopRow> featured(ServerLevel level, Shop s) {
+    private static List<ShopRow> featured(ServerLevel level, Shop s, boolean rotate) {
         List<ShopRow> out = new ArrayList<>();
         for (ShopRow r : s.rows.values()) {
             if (!r.listed()) continue;
             boolean buyOk = r.buyListed() && ShopStock.available(level, s, r) >= r.per;
             // A buyable offer is already featured. Paid sell quotes include room checks.
-            if (buyOk || (r.sellListed() && r.wantedLeft() >= r.per && canPay(level, s, r))) out.add(r);
+            if (buyOk || (r.sellListed() && r.wantedLeft() >= r.per && canPay(level, s, r))) {
+                out.add(r);
+                if (!rotate) break; // A sign only needs to know if any row is tradable.
+            }
         }
         return out;
     }

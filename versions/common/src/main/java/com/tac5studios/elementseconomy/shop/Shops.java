@@ -89,6 +89,10 @@ public final class Shops {
         StockChanges.clear();
     }
 
+    static java.util.Set<String> ids() {
+        return BY_ID.keySet();
+    }
+
     public static HolderLookup.Provider registries() {
         return registries;
     }

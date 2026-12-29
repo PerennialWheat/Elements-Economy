@@ -27,6 +27,32 @@ class ChunkNotificationsTest {
         assertEquals(expected, seen);
     }
 
+    @Test void continuousAutomationCannotJumpAheadOfOlderChanges() {
+        var queue = new ChunkNotifications(() -> 0);
+        var shops = IntStream.range(0, 1024).mapToObj(Integer::toString).toList();
+        var seen = new ArrayList<String>();
+        for (int tick = 0; tick < 32; tick++) {
+            queue.enqueue(shops);
+            queue.drain(seen::add);
+        }
+        assertEquals(shops, seen);
+    }
+
+    @Test void periodicWorkUsesOneStableSnapshotAndObservesRemovalsNextCycle() {
+        var cycle = new ShopCycle();
+        var shops = new ArrayList<>(IntStream.range(0, 1024).mapToObj(Integer::toString).toList());
+        var expected = List.copyOf(shops);
+        var seen = new ArrayList<String>();
+        for (int tick = 0; tick < 20; tick++) {
+            var due = cycle.next(shops, tick == 0 ? 20 : 1);
+            assertTrue(due.size() <= 52);
+            seen.addAll(due);
+            if (tick == 1) shops.clear();
+        }
+        assertEquals(expected, seen);
+        assertTrue(cycle.next(shops, 1).isEmpty());
+    }
+
     @Test void slowListenerYieldsAndReloadDropsOldIds() {
         var clock = new AtomicLong();
         var queue = new ChunkNotifications(clock::get);

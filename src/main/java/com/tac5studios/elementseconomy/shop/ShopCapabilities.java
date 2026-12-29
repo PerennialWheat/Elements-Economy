@@ -35,6 +35,13 @@ import java.util.List;
 @EventBusSubscriber(modid = ElementsEconomy.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class ShopCapabilities {
 
+    // Multiblock membership can change. Only the class's API is stable.
+    private static final ClassValue<Boolean> HAS_CONTROLLER = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            return Reflect.hasMethod(type.getName(), "getController", 0);
+        }
+    };
+
     private ShopCapabilities() {}
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -63,7 +70,7 @@ public final class ShopCapabilities {
     public static BlockPos controller(@Nullable BlockEntity be, BlockPos pos) {
         if (be == null) return pos;
         try {
-            if (Reflect.hasMethod(be.getClass().getName(), "getController", 0)) {
+            if (HAS_CONTROLLER.get(be.getClass())) {
                 Object c = Reflect.call(be, "getController");
                 if (c instanceof BlockPos p) return p;
             }

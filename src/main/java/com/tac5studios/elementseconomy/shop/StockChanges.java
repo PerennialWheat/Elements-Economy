@@ -30,6 +30,8 @@ public final class StockChanges {
     private static final Map<Chunk, Set<String>> chunks = new HashMap<>();
     private static final Map<Location, Set<String>> vaults = new HashMap<>();
     private static final Map<String, Location> linked = new HashMap<>();
+    private static final ShopCycle availability = new ShopCycle();
+    private static final Map<String, Boolean> resident = new HashMap<>();
     private static final Map<UUID, Location> clicks = new HashMap<>();
     private static final Map<UUID, Location> open = new HashMap<>();
     // Raw vault access bypasses the capability guard. Expand each changed vault once per tick.
@@ -47,6 +49,9 @@ public final class StockChanges {
         chunks.clear();
         vaults.clear();
         linked.clear();
+        availability.clear();
+        resident.clear();
+        StockVaults.resetRestocks();
         clicks.clear();
         open.clear();
         sharedChanges.clear();
@@ -86,11 +91,16 @@ public final class StockChanges {
     static void remove(Shop shop) {
         notifications.cancel(shop.id);
         for (BlockPos pos : shop.positions) forget(chunks, new Location(shop.dimension, pos).chunk(), shop.id);
+        resident.remove(shop.id);
         Location old = linked.remove(shop.id);
         if (old != null) {
             forget(chunks, old.chunk(), shop.id);
             forget(vaults, old, shop.id);
         }
+    }
+
+    static Set<String> linkedIds() {
+        return linked.keySet();
     }
 
     static void vaultChanged(Shop source) {
@@ -110,6 +120,39 @@ public final class StockChanges {
         if (event.getLevel() instanceof ServerLevel level) {
             var pos = event.getChunk().getPos();
             loaded.add(new Chunk(level.dimension(), pos.getMinBlockX() >> 4, pos.getMinBlockZ() >> 4));
+        }
+    }
+
+    // Only a hint. Resolve the direct vanilla target without loading a chunk.
+    // The post-tick read also handles a cancelled or unsuccessful command safely.
+    @SubscribeEvent
+    public static void command(net.neoforged.neoforge.event.CommandEvent event) {
+        var context = event.getParseResults().getContext();
+        var nodes = context.getNodes();
+        if (nodes.size() < 4 || !"item".equals(nodes.get(0).getNode().getName())
+                || !"block".equals(nodes.get(2).getNode().getName())) return;
+        var target = context.getArguments().get("pos");
+        if (target == null || !(target.getResult() instanceof net.minecraft.commands.arguments.coordinates.Coordinates coords)) return;
+        var source = context.getSource();
+        var level = source.getLevel();
+        BlockPos pos = coords.getBlockPos(source);
+        if (!level.isLoaded(pos)) return;
+        Location location = new Location(level.dimension(), Shops.isShop(level, pos)
+                ? pos : ShopCapabilities.controller(level.getBlockEntity(pos), pos));
+        if (Shops.isShop(level, pos) || vaults.containsKey(location)) changes.add(location);
+    }
+
+    // A chunk can cross the accessible border without a full load/unload event.
+    // Check only residency, never slots. Shared vault changes coalesce by location.
+    private static void checkLinks(ServerTickEvent.Post event) {
+        if (linked.isEmpty()) return;
+        for (String id : availability.next(linked.keySet(), 40)) {
+            Location vault = linked.get(id);
+            if (vault == null) continue;
+            ServerLevel level = event.getServer().getLevel(vault.dimension());
+            boolean present = level != null && level.isLoaded(vault.pos());
+            Boolean previous = resident.put(id, present);
+            if (previous == null || previous != present) changes.add(vault);
         }
     }
 
@@ -144,6 +187,7 @@ public final class StockChanges {
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) {
         clicks.clear();
+        checkLinks(event);
         boolean idle = loaded.isEmpty() && changes.isEmpty() && sharedChanges.isEmpty();
         if (idle && notifications.isEmpty() && verify.isEmpty()) return;
         long now = event.getServer().overworld().getGameTime();
@@ -168,10 +212,9 @@ public final class StockChanges {
         while (!verify.isEmpty() && verify.firstEntry().getValue() <= now) {
             collect(verify.pollFirstEntry().getKey(), ids);
         }
-        for (String id : ids) {
-            notifications.cancel(id);
-            notifyStock(id);
-        }
+        // Keep a hot ID in its original queue position. Synchronous trade events
+        // are emitted by the trade itself and never wait on this queue.
+        notifications.enqueue(ids);
         notifications.drain(StockChanges::notifyStock);
     }
 
