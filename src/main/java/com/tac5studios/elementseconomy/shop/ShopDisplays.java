@@ -51,14 +51,31 @@ public final class ShopDisplays {
         Display.ItemDisplay item;
         Display.TextDisplay sign;
         String itemKey = "";
-        String signJson = "";
+        SignState state;
         int cycle;
     }
 
     private static final Map<String, Front> FRONTS = new HashMap<>();
     private static final ShopCycle cycle = new ShopCycle();
 
+    private record SignState(String name, ShopType type, Status status, boolean showName,
+                             double scale, boolean background) {}
+
     private ShopDisplays() {}
+
+    static void indexed(String id) { cycle.added(id); }
+
+    // Keep a two-chunk margin for tracking transitions and the one-second refresh.
+    private static boolean nearby(ServerPlayer player, BlockPos pos, int range) {
+        var chunk = player.chunkPosition();
+        return Math.abs(chunk.getMinBlockX() / 16 - (pos.getX() >> 4)) <= range
+                && Math.abs(chunk.getMinBlockZ() / 16 - (pos.getZ() >> 4)) <= range;
+    }
+
+    private static boolean watched(ServerLevel level, BlockPos pos, int range) {
+        for (var player : level.players()) if (nearby(player, pos, range)) return true;
+        return false;
+    }
 
     // ---------- lifecycle ----------
 
@@ -90,28 +107,33 @@ public final class ShopDisplays {
             return true;
         });
 
-        boolean spawned = false;
+        int range = server.getPlayerList().getViewDistance() + 2;
         for (String id : due) {
             Shop s = Shops.get(id);
             if (s == null) continue;
             ServerLevel level = server.getLevel(s.dimension);
-            if (level == null || !level.isLoaded(s.pos()) || !(showItem || showSign)) {
+            if (level == null || !level.isLoaded(s.pos()) || !(showItem && s.hologram || showSign)
+                    || !watched(level, s.pos(), range)) {
                 Front f = FRONTS.remove(s.id);
                 if (f != null) discard(f);
                 continue;
             }
-            if (level.players().isEmpty()) continue;
             Front f = FRONTS.computeIfAbsent(s.id, k -> new Front());
             try {
-                var previous = f.item;
                 update(level, s, f, showItem && s.hologram, showSign);
-                spawned |= f.item != null && previous != f.item;
             } catch (RuntimeException ex) {
                 ElementsEconomy.LOGGER.warn("[Economy] Shop display for {} failed: {}", s.id, ex.toString());
             }
         }
-        if (start || spawned) for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (ShopSettingsImpl.previewHidden(player.getUUID())) hideFor(player);
+    }
+
+    // Only hide displays the client has actually started tracking. Tracking a shop
+    // again after leaving its chunk also triggers this event.
+    @SubscribeEvent
+    public static void onTracking(net.neoforged.neoforge.event.entity.player.PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof Display.ItemDisplay item
+                && item.getTags().contains(TAG) && ShopSettingsImpl.previewHidden(player.getUUID())) {
+            player.connection.send(new ClientboundRemoveEntitiesPacket(item.getId()));
         }
     }
 
@@ -119,7 +141,10 @@ public final class ShopDisplays {
     public static void hideFor(ServerPlayer player) {
         List<Integer> ids = new ArrayList<>();
         for (Front f : FRONTS.values()) {
-            if (f.item != null && !f.item.isRemoved()) ids.add(f.item.getId());
+            if (f.item != null && !f.item.isRemoved() && f.item.level() == player.level()
+                    && nearby(player, f.item.blockPosition(), player.level().getServer().getPlayerList().getViewDistance() + 2)) {
+                ids.add(f.item.getId());
+            }
         }
         if (ids.isEmpty()) return;
         int[] arr = new int[ids.size()];
@@ -133,7 +158,9 @@ public final class ShopDisplays {
             hideFor(player);
         } else {
             for (Front f : FRONTS.values()) {
-                if (f.item != null) f.item.discard();
+                if (f.item == null || f.item.level() != player.level()
+                        || !nearby(player, f.item.blockPosition(), player.level().getServer().getPlayerList().getViewDistance() + 2)) continue;
+                f.item.discard();
                 f.item = null;
                 f.itemKey = "";
             }
@@ -150,7 +177,7 @@ public final class ShopDisplays {
     public static void touch(String shopId) {
         Front f = FRONTS.get(shopId);
         if (f != null) {
-            f.signJson = "";
+            f.state = null;
             f.itemKey = "";
         }
     }
@@ -206,16 +233,19 @@ public final class ShopDisplays {
         // Sign
         if (showSign) {
             double signY = top.y + (showItem ? 0.55 * itemScale + 0.15 : 0.1);
-            Component text = signText(s, status);
-            String json = Component.Serializer.toJson(text, level.registryAccess()) + "|" + ShopConfig.SIGN_SCALE.get()
-                    + "|" + ShopConfig.SIGN_BACKGROUND.get();
+            var state = new SignState(s.name, s.effectiveType(), status, ShopConfig.SIGN_NAME.get(),
+                    ShopConfig.SIGN_SCALE.get(), ShopConfig.SIGN_BACKGROUND.get());
             if (f.sign == null || f.sign.isRemoved()) {
                 f.sign = spawnSign(level, new Vec3(top.x, signY, top.z));
-                f.signJson = "!";
+                f.state = null;
             }
-            if (f.sign != null && !json.equals(f.signJson)) {
-                setSign(level, f.sign, text);
-                f.signJson = json;
+            // Toggling a hologram changes the height even when the text is unchanged.
+            if (f.sign != null && (f.sign.getY() != signY || f.sign.getX() != top.x || f.sign.getZ() != top.z)) {
+                f.sign.setPos(top.x, signY, top.z);
+            }
+            if (f.sign != null && !state.equals(f.state)) {
+                setSign(level, f.sign, signText(s, status));
+                f.state = state;
             }
         } else if (f.sign != null) {
             f.sign.discard();

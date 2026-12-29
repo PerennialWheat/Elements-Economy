@@ -98,7 +98,7 @@ public final class Shops {
     }
 
     private static void index(Shop s) {
-        BY_ID.put(s.id, s);
+        if (BY_ID.put(s.id, s) == null) ShopDisplays.indexed(s.id);
         StockChanges.index(s);
         Map<Long, String> m = BY_POS.computeIfAbsent(s.dimension, k -> new ConcurrentHashMap<>());
         for (BlockPos p : s.positions) m.put(p.asLong(), s.id);

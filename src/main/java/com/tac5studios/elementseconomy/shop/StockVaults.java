@@ -146,6 +146,8 @@ public final class StockVaults {
         level.invalidateCapabilities(controller);
     }
 
+    static void linkedShop(String id) { restocks.added(id); }
+
     static void resetRestocks() {
         restocks.clear();
     }

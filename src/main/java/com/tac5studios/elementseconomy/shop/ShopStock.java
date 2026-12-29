@@ -101,8 +101,10 @@ public final class ShopStock {
         int full = want - tail;
         // All full stacks have identical slot filters. Pack them in one pass, then
         // count any spare space eligible for the differently sized final stack.
-        ItemStack stack = type.copyWithCount(max);
-        ItemStack last = type.copyWithCount(tail);
+        // Most capacity reads consume only full stacks. Quotes for one item use only
+        // the tail. Keep both probes private to this read for modded slot filters.
+        ItemStack stack = null;
+        ItemStack last = null;
         int remaining = tail;
         for (int i = 0; i < slots && (full > 0 || remaining > 0); i++) {
             ItemStack stored = h.getStackInSlot(i);
@@ -117,11 +119,13 @@ public final class ShopStock {
                 space = probe - left;
             }
             if (space <= 0) continue;
+            if (full > 0 && stack == null) stack = type.copyWithCount(max);
             if (full > 0 && h.isItemValid(i, stack)) {
                 int put = Math.min(space, full);
                 full -= put;
                 space -= put;
             }
+            if (space > 0 && remaining > 0 && last == null) last = type.copyWithCount(tail);
             if (space > 0 && remaining > 0 && h.isItemValid(i, last)) {
                 remaining -= Math.min(space, remaining);
             }

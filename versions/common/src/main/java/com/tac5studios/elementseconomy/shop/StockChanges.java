@@ -15,7 +15,6 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Defer inventory reads until the edit is complete. Never retain a level or a menu. */
 @EventBusSubscriber(modid = ElementsEconomy.MOD_ID, value = Dist.DEDICATED_SERVER)
@@ -35,12 +34,12 @@ public final class StockChanges {
     private static final Map<UUID, Location> clicks = new HashMap<>();
     private static final Map<UUID, Location> open = new HashMap<>();
     // Raw vault access bypasses the capability guard. Expand each changed vault once per tick.
-    private static final Map<Location, String> sharedChanges = new HashMap<>();
+    private static final LinkedHashMap<Location, String> sharedChanges = new LinkedHashMap<>();
     // A network may drain an input buffer after the guarded insertion.
     // Verify once after the last edit, without polling idle inventories.
     private static final LinkedHashMap<Location, Long> verify = new LinkedHashMap<>();
-    private static final Set<Location> changes = ConcurrentHashMap.newKeySet();
-    private static final Set<Chunk> loaded = ConcurrentHashMap.newKeySet();
+    private static final StockInbox<Location> changes = new StockInbox<>();
+    private static final StockInbox<Chunk> loaded = new StockInbox<>();
 
     private static final ChunkNotifications notifications = new ChunkNotifications(System::nanoTime);
 
@@ -78,6 +77,8 @@ public final class StockChanges {
         indexPositions(shop);
         if (next != null) {
             linked.put(shop.id, next);
+            availability.added(shop.id);
+            StockVaults.linkedShop(shop.id);
             vaults.computeIfAbsent(next, k -> new HashSet<>()).add(shop.id);
             chunks.computeIfAbsent(next.chunk(), k -> new HashSet<>()).add(shop.id);
         }
@@ -193,24 +194,25 @@ public final class StockChanges {
         long now = event.getServer().overworld().getGameTime();
         if (idle && notifications.isEmpty() && verify.firstEntry().getValue() > now) return;
         Set<String> ids = new HashSet<>();
-        sharedChanges.forEach((location, source) -> {
-            // The originating trade or restock already publishes its own change.
-            for (String id : vaults.getOrDefault(location, Set.of())) {
-                if (!id.equals(source)) ids.add(id);
-            }
-        });
-        sharedChanges.clear();
-        for (Chunk chunk : loaded) {
-            loaded.remove(chunk);
-            notifications.enqueue(chunks.getOrDefault(chunk, Set.of()));
-        }
-        for (Location location : changes) {
-            changes.remove(location);
+        // Give each source at least one turn even if a large fan-out exhausts
+        // the shared soft budget. A single chunk or vault expands as one unit.
+        long deadline = System.nanoTime() + 500_000L;
+        changes.drain(128, deadline, System::nanoTime, location -> {
             collect(location, ids);
             verify.putLast(location, now + 40);
+        });
+        loaded.drain(32, deadline, System::nanoTime,
+                chunk -> notifications.enqueue(chunks.getOrDefault(chunk, Set.of())));
+        for (int i = 0; i < 32 && !sharedChanges.isEmpty(); i++) {
+            var entry = sharedChanges.pollFirstEntry();
+            for (String id : vaults.getOrDefault(entry.getKey(), Set.of())) {
+                if (!id.equals(entry.getValue())) ids.add(id);
+            }
+            if (System.nanoTime() - deadline >= 0) break;
         }
-        while (!verify.isEmpty() && verify.firstEntry().getValue() <= now) {
+        for (int i = 0; i < 128 && !verify.isEmpty() && verify.firstEntry().getValue() <= now; i++) {
             collect(verify.pollFirstEntry().getKey(), ids);
+            if (System.nanoTime() - deadline >= 0) break;
         }
         // Keep a hot ID in its original queue position. Synchronous trade events
         // are emitted by the trade itself and never wait on this queue.

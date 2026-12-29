@@ -10,6 +10,33 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChunkNotificationsTest {
+    @Test void burstCollectionIsFairAndStopsAfterAnExpensiveLocation() {
+        var inbox = new StockInbox<Integer>();
+        var clock = new AtomicLong();
+        var seen = new ArrayList<Integer>();
+        IntStream.range(0, 1024).forEach(inbox::add);
+        inbox.drain(128, 1, clock::get, id -> {
+            seen.add(id);
+            inbox.add(id);
+            clock.incrementAndGet();
+        });
+        assertEquals(List.of(0), seen);
+        inbox.drain(128, 2, clock::get, seen::add);
+        assertEquals(129, seen.size());
+        inbox.drain(1024, 2, clock::get, seen::add);
+        assertEquals(0, seen.getLast());
+        assertTrue(inbox.isEmpty());
+    }
+
+    @Test void newShopGetsATurnWithinTheCurrentPeriod() {
+        var cycle = new ShopCycle();
+        var seen = new ArrayList<String>();
+        cycle.next(List.of(), 20);
+        cycle.added("new");
+        for (int i = 1; i < 20; i++) seen.addAll(cycle.next(List.of("new"), 20));
+        assertEquals(List.of("new"), seen);
+    }
+
     @Test void coalescesReloadsAndYieldsToLiveEditsAndRemovals() {
         var queue = new ChunkNotifications(() -> 0);
         var shops = IntStream.range(0, 400).mapToObj(Integer::toString).toList();
