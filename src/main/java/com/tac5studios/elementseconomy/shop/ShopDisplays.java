@@ -50,7 +50,8 @@ public final class ShopDisplays {
     private static final class Front {
         Display.ItemDisplay item;
         Display.TextDisplay sign;
-        String itemKey = "";
+        ItemStack shown;
+        double itemScale;
         SignState state;
         int cycle;
     }
@@ -94,11 +95,12 @@ public final class ShopDisplays {
 
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post e) {
+        boolean showItem = Features.on(Features.PLAYER_SHOPS, Features.PS_DISPLAY);
+        boolean showSign = Features.on(Features.PLAYER_SHOPS, Features.PS_SIGN);
+        if (!showItem && !showSign && FRONTS.isEmpty()) return;
         boolean start = cycle.starting();
         List<String> due = cycle.next(Shops.ids(), 20);
         MinecraftServer server = e.getServer();
-        boolean showItem = Features.on(Features.PLAYER_SHOPS, Features.PS_DISPLAY);
-        boolean showSign = Features.on(Features.PLAYER_SHOPS, Features.PS_SIGN);
 
         // Fronts of removed shops go away.
         if (start) FRONTS.entrySet().removeIf(en -> {
@@ -162,7 +164,7 @@ public final class ShopDisplays {
                         || !nearby(player, f.item.blockPosition(), player.level().getServer().getPlayerList().getViewDistance() + 2)) continue;
                 f.item.discard();
                 f.item = null;
-                f.itemKey = "";
+                f.shown = null;
             }
         }
     }
@@ -178,7 +180,7 @@ public final class ShopDisplays {
         Front f = FRONTS.get(shopId);
         if (f != null) {
             f.state = null;
-            f.itemKey = "";
+            f.shown = null;
         }
     }
 
@@ -214,20 +216,31 @@ public final class ShopDisplays {
             ItemStack shown = ItemStack.EMPTY;
             if (!rows.isEmpty() && status != Status.CLOSED) {
                 f.cycle = (f.cycle + 1) % (rows.size() * ShopConfig.DISPLAY_CYCLE.get());
-                shown = rows.get(f.cycle / ShopConfig.DISPLAY_CYCLE.get()).item.copyWithCount(1);
+                shown = rows.get(f.cycle / ShopConfig.DISPLAY_CYCLE.get()).item;
             }
-            String key = shown.isEmpty() ? "" : ShopStock.key(shown) + "|" + itemScale;
+            double itemY = top.y + 0.25 * itemScale + 0.05;
             if (f.item == null || f.item.isRemoved()) {
-                f.item = spawnItem(level, top.add(0, 0.25 * itemScale + 0.05, 0), itemScale);
-                f.itemKey = "!";
+                f.item = spawnItem(level, new Vec3(top.x, itemY, top.z), itemScale);
+                f.shown = null;
+                f.itemScale = itemScale;
             }
-            if (f.item != null && !key.equals(f.itemKey)) {
-                setItem(level, f.item, shown);
-                f.itemKey = key;
+            if (f.item != null) {
+                if (f.item.getX() != top.x || f.item.getY() != itemY || f.item.getZ() != top.z) {
+                    f.item.setPos(top.x, itemY, top.z);
+                }
+                // Compare the rendered stack directly. Serializing the item just to hash it
+                // is expensive even when the same item stays on display for several cycles.
+                if (f.shown == null || f.itemScale != itemScale || !ItemStack.isSameItemSameComponents(f.shown, shown)) {
+                    ItemStack next = shown.copyWithCount(1);
+                    setItem(level, f.item, next, itemScale);
+                    f.shown = next;
+                    f.itemScale = itemScale;
+                }
             }
         } else if (f.item != null) {
             f.item.discard();
             f.item = null;
+            f.shown = null;
         }
 
         // Sign
@@ -331,8 +344,9 @@ public final class ShopDisplays {
         level.addFreshEntity(d);
     }
 
-    private static void setItem(ServerLevel level, Display.ItemDisplay d, ItemStack stack) {
+    private static void setItem(ServerLevel level, Display.ItemDisplay d, ItemStack stack, double scale) {
         CompoundTag tag = d.saveWithoutId(new CompoundTag());
+        tag.put("transformation", transformation((float) scale));
         if (stack.isEmpty()) tag.remove("item");
         else tag.put("item", stack.save(level.registryAccess()));
         d.load(tag);
