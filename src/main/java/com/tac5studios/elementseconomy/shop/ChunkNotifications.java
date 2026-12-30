@@ -1,6 +1,5 @@
 package com.tac5studios.elementseconomy.shop;
 
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -16,10 +15,52 @@ final class ChunkNotifications {
         this.clock = clock;
     }
 
-    void enqueue(Collection<String> ids) { pending.addAll(ids); }
+    // One cursor per chunk or vault. Rotate live members instead of retaining an iterator
+    // across ticks, where a shop can be removed or relinked. Repeated hints extend the
+    // remaining pass without moving the next member back to the beginning.
+    static final class Group {
+        private final LinkedHashSet<String> members = new LinkedHashSet<>();
+        private int remaining;
+        private String excluded;
+
+        void add(String id) { members.add(id); }
+        void remove(String id) {
+            members.remove(id);
+            remaining = Math.min(remaining, members.size());
+        }
+        int size() { return members.size(); }
+    }
+
+    private final LinkedHashSet<Group> groups = new LinkedHashSet<>();
+
+    void request(Group group, String excluded) {
+        if (group == null || group.size() == 0) return;
+        if (groups.add(group)) group.excluded = excluded;
+        else if (!java.util.Objects.equals(group.excluded, excluded)) group.excluded = null;
+        group.remaining = group.size();
+    }
+
+    void collect(long deadline) {
+        int budget = 128;
+        while (budget > 0 && !groups.isEmpty()) {
+            Group group = groups.removeFirst();
+            int count = Math.min(Math.min(budget, MAX_PER_TICK), group.remaining);
+            for (int i = 0; i < count; i++) {
+                String id = group.members.getFirst();
+                group.members.addLast(id);
+                if (!id.equals(group.excluded)) pending.add(id);
+            }
+            group.remaining -= count;
+            if (group.remaining > 0) groups.add(group);
+            budget -= Math.max(1, count);
+            if (clock.getAsLong() - deadline >= 0) break;
+        }
+    }
+
+    void enqueue(String id) { pending.add(id); }
     void cancel(String id) { pending.remove(id); }
-    void clear() { pending.clear(); }
-    boolean isEmpty() { return pending.isEmpty(); }
+    void clear() { pending.clear(); groups.clear(); }
+    boolean isEmpty() { return pending.isEmpty() && groups.isEmpty(); }
 
     void drain(Consumer<String> notify) {
         if (pending.isEmpty()) return;

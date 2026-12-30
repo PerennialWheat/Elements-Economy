@@ -1,6 +1,7 @@
 package com.tac5studios.elementseconomy.shop;
 
 import com.tac5studios.elementseconomy.ElementsEconomy;
+import com.tac5studios.elementseconomy.shop.ChunkNotifications.Group;
 import com.tac5studios.elementsvault.event.ShopUpdatedEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -26,11 +27,11 @@ public final class StockChanges {
         Chunk chunk() { return new Chunk(dimension, pos.getX() >> 4, pos.getZ() >> 4); }
     }
 
-    private static final Map<Chunk, Set<String>> chunks = new HashMap<>();
-    private static final Map<Location, Set<String>> vaults = new HashMap<>();
+    private static final Map<Chunk, Group> chunks = new HashMap<>();
+    private static final Map<Location, Group> vaults = new HashMap<>();
     private static final Map<String, Location> linked = new HashMap<>();
-    private static final ShopCycle availability = new ShopCycle();
-    private static final Map<String, Boolean> resident = new HashMap<>();
+    private static final ShopCycle<Location> availability = new ShopCycle<>();
+    private static final Map<Location, Boolean> resident = new HashMap<>();
     private static final Map<UUID, Location> clicks = new HashMap<>();
     private static final Map<UUID, Location> open = new HashMap<>();
     // Raw vault access bypasses the capability guard. Expand each changed vault once per tick.
@@ -66,7 +67,7 @@ public final class StockChanges {
 
     private static void indexPositions(Shop shop) {
         for (BlockPos pos : shop.positions) {
-            chunks.computeIfAbsent(new Location(shop.dimension, pos).chunk(), k -> new HashSet<>()).add(shop.id);
+            chunks.computeIfAbsent(new Location(shop.dimension, pos).chunk(), k -> new Group()).add(shop.id);
         }
     }
 
@@ -77,26 +78,28 @@ public final class StockChanges {
         indexPositions(shop);
         if (next != null) {
             linked.put(shop.id, next);
-            availability.added(shop.id);
+            if (!vaults.containsKey(next)) availability.added(next);
             StockVaults.linkedShop(shop.id);
-            vaults.computeIfAbsent(next, k -> new HashSet<>()).add(shop.id);
-            chunks.computeIfAbsent(next.chunk(), k -> new HashSet<>()).add(shop.id);
+            vaults.computeIfAbsent(next, k -> new Group()).add(shop.id);
+            chunks.computeIfAbsent(next.chunk(), k -> new Group()).add(shop.id);
         }
     }
 
-    private static <K> void forget(Map<K, Set<String>> map, K key, String id) {
-        Set<String> ids = map.get(key);
-        if (ids != null && ids.remove(id) && ids.isEmpty()) map.remove(key);
+    private static <K> void forget(Map<K, Group> map, K key, String id) {
+        Group ids = map.get(key);
+        if (ids == null) return;
+        ids.remove(id);
+        if (ids.size() == 0) map.remove(key);
     }
 
     static void remove(Shop shop) {
         notifications.cancel(shop.id);
         for (BlockPos pos : shop.positions) forget(chunks, new Location(shop.dimension, pos).chunk(), shop.id);
-        resident.remove(shop.id);
         Location old = linked.remove(shop.id);
         if (old != null) {
             forget(chunks, old.chunk(), shop.id);
             forget(vaults, old, shop.id);
+            if (!vaults.containsKey(old)) resident.remove(old);
         }
     }
 
@@ -106,7 +109,7 @@ public final class StockChanges {
 
     static void vaultChanged(Shop source) {
         Location location = linked.get(source.id);
-        if (location != null && vaults.getOrDefault(location, Set.of()).size() > 1) {
+        if (location != null && vaults.get(location).size() > 1) {
             sharedChanges.put(location, source.id);
         }
     }
@@ -146,13 +149,12 @@ public final class StockChanges {
     // A chunk can cross the accessible border without a full load/unload event.
     // Check only residency, never slots. Shared vault changes coalesce by location.
     private static void checkLinks(ServerTickEvent.Post event) {
-        if (linked.isEmpty()) return;
-        for (String id : availability.next(linked.keySet(), 40)) {
-            Location vault = linked.get(id);
-            if (vault == null) continue;
+        if (vaults.isEmpty()) return;
+        for (Location vault : availability.next(vaults.keySet(), 40)) {
+            if (!vaults.containsKey(vault)) continue;
             ServerLevel level = event.getServer().getLevel(vault.dimension());
             boolean present = level != null && level.isLoaded(vault.pos());
-            Boolean previous = resident.put(id, present);
+            Boolean previous = resident.put(vault, present);
             if (previous == null || previous != present) changes.add(vault);
         }
     }
@@ -179,10 +181,10 @@ public final class StockChanges {
         if (location != null) changes.add(location);
     }
 
-    private static void collect(Location location, Set<String> ids) {
+    private static void collect(Location location) {
         Shop shop = Shops.at(location.dimension(), location.pos());
-        if (shop != null) ids.add(shop.id);
-        ids.addAll(vaults.getOrDefault(location, Set.of()));
+        if (shop != null) notifications.enqueue(shop.id);
+        notifications.request(vaults.get(location), null);
     }
 
     @SubscribeEvent
@@ -193,30 +195,27 @@ public final class StockChanges {
         if (idle && notifications.isEmpty() && verify.isEmpty()) return;
         long now = event.getServer().overworld().getGameTime();
         if (idle && notifications.isEmpty() && verify.firstEntry().getValue() > now) return;
-        Set<String> ids = new HashSet<>();
         // Give each source at least one turn even if a large fan-out exhausts
-        // the shared soft budget. A single chunk or vault expands as one unit.
+        // the shared soft budget. Large groups resume on later ticks.
         long deadline = System.nanoTime() + 500_000L;
         changes.drain(128, deadline, System::nanoTime, location -> {
-            collect(location, ids);
+            collect(location);
             verify.putLast(location, now + 40);
         });
         loaded.drain(32, deadline, System::nanoTime,
-                chunk -> notifications.enqueue(chunks.getOrDefault(chunk, Set.of())));
+                chunk -> notifications.request(chunks.get(chunk), null));
         for (int i = 0; i < 32 && !sharedChanges.isEmpty(); i++) {
             var entry = sharedChanges.pollFirstEntry();
-            for (String id : vaults.getOrDefault(entry.getKey(), Set.of())) {
-                if (!id.equals(entry.getValue())) ids.add(id);
-            }
+            notifications.request(vaults.get(entry.getKey()), entry.getValue());
             if (System.nanoTime() - deadline >= 0) break;
         }
         for (int i = 0; i < 128 && !verify.isEmpty() && verify.firstEntry().getValue() <= now; i++) {
-            collect(verify.pollFirstEntry().getKey(), ids);
+            collect(verify.pollFirstEntry().getKey());
             if (System.nanoTime() - deadline >= 0) break;
         }
         // Keep a hot ID in its original queue position. Synchronous trade events
         // are emitted by the trade itself and never wait on this queue.
-        notifications.enqueue(ids);
+        notifications.collect(deadline);
         notifications.drain(StockChanges::notifyStock);
     }
 

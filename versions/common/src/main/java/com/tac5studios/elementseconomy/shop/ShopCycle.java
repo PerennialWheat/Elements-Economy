@@ -5,9 +5,9 @@ import java.util.Collection;
 import java.util.List;
 
 /** Spread a snapshot of IDs over an interval. Resolve live shops only when due. */
-final class ShopCycle {
-    private final List<String> ids = new ArrayList<>();
-    private final java.util.Set<String> additions = new java.util.LinkedHashSet<>();
+final class ShopCycle<K> {
+    private final List<K> ids = new ArrayList<>();
+    private final java.util.Set<K> additions = new java.util.LinkedHashSet<>();
     private int cursor;
     private int tick;
     private int period;
@@ -18,13 +18,13 @@ final class ShopCycle {
         tick = 0;
     }
 
-    void added(String id) {
+    void added(K id) {
         if (!starting()) additions.add(id);
     }
 
     boolean starting() { return tick == 0; }
 
-    List<String> next(Collection<String> source, int interval) {
+    List<K> next(Collection<K> source, int interval) {
         if (starting()) {
             ids.clear();
             ids.addAll(source);

@@ -44,7 +44,7 @@ public final class StockVaults {
     }
 
     private static final Map<String, Link> LINKS = new ConcurrentHashMap<>();
-    private static final ShopCycle restocks = new ShopCycle();
+    private static final ShopCycle<String> restocks = new ShopCycle<>();
 
     private StockVaults() {}
 

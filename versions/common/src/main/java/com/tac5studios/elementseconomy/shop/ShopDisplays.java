@@ -66,7 +66,7 @@ public final class ShopDisplays {
     }
 
     private static final Map<String, Front> FRONTS = new HashMap<>();
-    private static final ShopCycle cycle = new ShopCycle();
+    private static final ShopCycle<String> cycle = new ShopCycle<>();
 
     private record SignState(String name, ShopType type, Status status, boolean showName,
                              double scale, boolean background) {}
