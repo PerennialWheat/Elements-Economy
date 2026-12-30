@@ -3,11 +3,14 @@ package com.tac5studios.elementseconomy.shop;
 import net.minecraft.nbt.NbtOps;
 import com.tac5studios.elementseconomy.compat.V;
 import net.minecraft.world.entity.EntitySpawnReason;
+import com.mojang.math.Transformation;
 import com.tac5studios.elementseconomy.ElementsEconomy;
 import com.tac5studios.elementseconomy.config.Features;
 import com.tac5studios.elementseconomy.config.ShopConfig;
 import com.tac5studios.elementseconomy.core.ShopSettingsImpl;
 import com.tac5studios.elementseconomy.messages.Msg;
+import com.tac5studios.elementseconomy.mixin.DisplayInvoker;
+import com.tac5studios.elementseconomy.mixin.TextDisplayInvoker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
@@ -30,6 +33,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -139,7 +143,10 @@ public final class ShopDisplays {
     }
 
     @SubscribeEvent
-    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) { reset(e, false); }
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
+        ShopSettingsImpl.forgetPreview(e.getEntity().getUUID());
+        reset(e, false);
+    }
 
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) { reset(e, true); }
@@ -251,7 +258,7 @@ public final class ShopDisplays {
                 f.sign.setPos(top.x, signY, top.z);
             }
             if (f.sign != null && !state.equals(f.state)) {
-                setSign(level, f.sign, signText(s, status));
+                setSign(f.sign, signText(s, status), state);
                 f.state = state;
             }
         } else if (f.sign != null) {
@@ -306,7 +313,7 @@ public final class ShopDisplays {
         return text;
     }
 
-    // ---------- vanilla display entities (set up through their own save format) ----------
+    // ---------- detached vanilla displays ----------
 
     @Nullable
     private static Display.ItemDisplay spawnItem(ServerLevel level, Vec3 at, double scale) {
@@ -344,18 +351,18 @@ public final class ShopDisplays {
         V.C.loadEntity(d, tag, level.registryAccess());
     }
 
-    private static void setSign(ServerLevel level, Display.TextDisplay d, Component text) {
-        float scale = ShopConfig.SIGN_SCALE.get().floatValue();
-        CompoundTag tag = V.C.saveEntity(d, level.registryAccess());
-        tag.put("text", V.C.displayText(text, level.registryAccess()));
-        tag.putString("billboard", "center");
-        tag.putString("alignment", "center");
-        tag.putInt("line_width", 200);
-        tag.putInt("background", ShopConfig.SIGN_BACKGROUND.get() ? 0x40000000 : 0);
-        tag.putBoolean("shadow", !ShopConfig.SIGN_BACKGROUND.get());
-        tag.put("transformation", transformation(scale));
-        tag.putFloat("view_range", 0.5f);
-        V.C.loadEntity(d, tag, level.registryAccess());
+    // Update vanilla synced fields directly. Saving and reloading a whole entity here also
+    // serializes unrelated state and round-trips every text component through a codec.
+    private static void setSign(Display.TextDisplay sign, Component text, SignState state) {
+        DisplayInvoker display = (DisplayInvoker) sign;
+        display.elementsEconomy$billboard(Display.BillboardConstraints.CENTER);
+        display.elementsEconomy$viewRange(0.5f);
+        display.elementsEconomy$transform(new Transformation(null, null, new Vector3f((float) state.scale()), null));
+        TextDisplayInvoker label = (TextDisplayInvoker) sign;
+        label.elementsEconomy$text(text);
+        label.elementsEconomy$lineWidth(200);
+        label.elementsEconomy$background(state.background() ? 0x40000000 : 0);
+        label.elementsEconomy$flags(state.background() ? 0 : Display.TextDisplay.FLAG_SHADOW);
     }
 
     private static CompoundTag transformation(float scale) {

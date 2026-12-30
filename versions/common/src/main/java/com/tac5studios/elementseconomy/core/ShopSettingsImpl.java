@@ -34,6 +34,10 @@ public final class ShopSettingsImpl implements ShopSettings {
     private static volatile Boolean previewDefaultVisibleOverride;
     private static final ConcurrentHashMap<UUID, Optional<Boolean>> PREVIEW_CACHE = new ConcurrentHashMap<>();
 
+    public static void forgetPreview(UUID player) {
+        PREVIEW_CACHE.remove(player);
+    }
+
     @Override
     public void setPreviewPreferenceStore(@Nullable PreviewPreferenceStore store) {
         previewStore = store;

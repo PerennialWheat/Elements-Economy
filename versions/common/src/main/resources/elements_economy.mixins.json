@@ -6,6 +6,8 @@
   "compatibilityLevel": "JAVA_21",
   "server": [
     "PlayerListAccessor",
+    "DisplayInvoker",
+    "TextDisplayInvoker",
     "ServerPlayerGameModeMixin",
     "CreateDrillMixin",
     "CreateMovingDrillMixin"
