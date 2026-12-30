@@ -11,7 +11,6 @@ import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,6 +23,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
@@ -38,8 +38,8 @@ import java.util.Map;
  *  - a floating item (cycles through what the shop trades), and
  *  - a small sign: the shop's name, FOR SALE / WE BUY, and OPEN / CLOSED / SOLD OUT / NOT BUYING.
  *
- * The entities are never kept between restarts or chunk reloads: any saved copy is dropped when it
- * loads, and fresh ones are made while the shop's chunk is loaded. So nothing is ever left behind.
+ * Detached displays supply vanilla spawn and metadata packets. They never enter the world,
+ * so hoppers cannot scan them and chunks never save them.
  */
 @EventBusSubscriber(modid = ElementsEconomy.MOD_ID, value = Dist.DEDICATED_SERVER)
 public final class ShopDisplays {
@@ -48,6 +48,8 @@ public final class ShopDisplays {
     public static final String TAG = "elements_economy_shop_display";
 
     private static final class Front {
+        final DisplayAudience items = new DisplayAudience();
+        final DisplayAudience signs = new DisplayAudience();
         Display.ItemDisplay item;
         Display.TextDisplay sign;
         ItemStack shown;
@@ -110,6 +112,7 @@ public final class ShopDisplays {
         });
 
         int range = server.getPlayerList().getViewDistance() + 2;
+        Map<ServerPlayer, Boolean> hidden = new java.util.IdentityHashMap<>();
         for (String id : due) {
             Shop s = Shops.get(id);
             if (s == null) continue;
@@ -122,51 +125,40 @@ public final class ShopDisplays {
             }
             Front f = FRONTS.computeIfAbsent(s.id, k -> new Front());
             try {
+                if ((f.item != null && f.item.level() != level) || (f.sign != null && f.sign.level() != level)) discard(f);
                 update(level, s, f, showItem && s.hologram, showSign);
+                f.signs.sync(level, f.sign, hidden);
+                f.items.sync(level, f.item, hidden);
             } catch (RuntimeException ex) {
                 ElementsEconomy.LOGGER.warn("[Economy] Shop display for {} failed: {}", s.id, ex.toString());
             }
         }
     }
 
-    // Only hide displays the client has actually started tracking. Tracking a shop
-    // again after leaving its chunk also triggers this event.
     @SubscribeEvent
-    public static void onTracking(net.neoforged.neoforge.event.entity.player.PlayerEvent.StartTracking event) {
-        if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof Display.ItemDisplay item
-                && item.getTags().contains(TAG) && ShopSettingsImpl.previewHidden(player.getUUID())) {
-            player.connection.send(new ClientboundRemoveEntitiesPacket(item.getId()));
-        }
-    }
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) { reset(e, false); }
 
-    /** Hide all floating item displays from one player (their preview preference is off). */
-    public static void hideFor(ServerPlayer player) {
-        List<Integer> ids = new ArrayList<>();
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) { reset(e, true); }
+
+    @SubscribeEvent
+    public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent e) { reset(e, true); }
+
+    private static void reset(PlayerEvent event, boolean connected) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
         for (Front f : FRONTS.values()) {
-            if (f.item != null && !f.item.isRemoved() && f.item.level() == player.level()
-                    && nearby(player, f.item.blockPosition(), player.level().getServer().getPlayerList().getViewDistance() + 2)) {
-                ids.add(f.item.getId());
-            }
+            f.items.forget(player, connected);
+            f.signs.forget(player, connected);
         }
-        if (ids.isEmpty()) return;
-        int[] arr = new int[ids.size()];
-        for (int i = 0; i < arr.length; i++) arr[i] = ids.get(i);
-        player.connection.send(new ClientboundRemoveEntitiesPacket(arr));
     }
 
-    /** Apply a player's preview switch now. Turning it on respawns the floating items so they see them. */
+    public static void hideFor(ServerPlayer player) {
+        for (Front f : FRONTS.values()) f.items.hide(player);
+    }
+
+    /** Hide immediately. Re-enabling pairs just this viewer on the next refresh. */
     public static void applyPreference(ServerPlayer player, boolean visible) {
-        if (!visible) {
-            hideFor(player);
-        } else {
-            for (Front f : FRONTS.values()) {
-                if (f.item == null || f.item.level() != player.level()
-                        || !nearby(player, f.item.blockPosition(), player.level().getServer().getPlayerList().getViewDistance() + 2)) continue;
-                f.item.discard();
-                f.item = null;
-                f.shown = null;
-            }
-        }
+        if (!visible) hideFor(player);
     }
 
     /** Remove a shop's front now (shop removed). */
@@ -185,8 +177,8 @@ public final class ShopDisplays {
     }
 
     private static void discard(Front f) {
-        if (f.item != null) f.item.discard();
-        if (f.sign != null) f.sign.discard();
+        f.items.clear();
+        f.signs.clear();
         f.item = null;
         f.sign = null;
     }
@@ -238,7 +230,6 @@ public final class ShopDisplays {
                 }
             }
         } else if (f.item != null) {
-            f.item.discard();
             f.item = null;
             f.shown = null;
         }
@@ -261,7 +252,6 @@ public final class ShopDisplays {
                 f.state = state;
             }
         } else if (f.sign != null) {
-            f.sign.discard();
             f.sign = null;
         }
     }
@@ -325,7 +315,7 @@ public final class ShopDisplays {
         tag.put("transformation", transformation((float) scale));
         tag.putFloat("view_range", 0.5f);
         d.load(tag);
-        place(level, d, at);
+        place(d, at);
         return d;
     }
 
@@ -333,15 +323,14 @@ public final class ShopDisplays {
     private static Display.TextDisplay spawnSign(ServerLevel level, Vec3 at) {
         Display.TextDisplay d = EntityType.TEXT_DISPLAY.create(level);
         if (d == null) return null;
-        place(level, d, at);
+        place(d, at);
         return d;
     }
 
-    private static void place(ServerLevel level, Entity d, Vec3 at) {
+    private static void place(Entity d, Vec3 at) {
         d.setPos(at.x, at.y, at.z);
         d.addTag(TAG);
         d.setInvulnerable(true);
-        level.addFreshEntity(d);
     }
 
     private static void setItem(ServerLevel level, Display.ItemDisplay d, ItemStack stack, double scale) {

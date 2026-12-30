@@ -139,6 +139,10 @@ available through `EconomyAPI.get()` / `EconomyService` and the Elements: Vault 
   UUIDs); `setPreviewPreferenceStore` replaces per-player preview storage; `setDisplayDefaults`
   overrides the floating display scale/default visibility (for example from another mod's config);
   `setToggleHandler` replaces `/shop toggle ...` handling.
+  An asynchronous preview store can override `previewPending(UUID)` to hold back
+  item spawns until the preference resolves. Signs and item previews are sent
+  directly to clients. They cannot be queried as server entities. Use the shop
+  registry to discover shops and the settings API to change their displays.
 - **Sale handlers (`ShopSaleHandler`)**: `maxSpend(sale)` can cap a shop's buying power (return
   null for unlimited) and `settle(sale)` moves money; `afterSale` runs after items and money both
   moved. Handlers are registered with `RegisterShopSaleHandlersEvent`.

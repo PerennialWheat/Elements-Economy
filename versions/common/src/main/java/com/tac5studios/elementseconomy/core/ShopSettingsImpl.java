@@ -200,7 +200,10 @@ public final class ShopSettingsImpl implements ShopSettings {
 
     /** True when this player has turned floating shop displays off. */
     public static boolean previewHidden(UUID player) {
-        return !new ShopSettingsImpl().previewEnabled(player, defaultPreviewVisible());
+        // The first read can start an asynchronous lookup. Do not flash a hidden preview.
+        if (!new ShopSettingsImpl().previewEnabled(player, defaultPreviewVisible())) return true;
+        PreviewPreferenceStore store = previewStore;
+        return store != null && store.previewPending(player);
     }
 
     private static void fire(com.tac5studios.elementsvault.shop.ShopInfo info, ShopUpdatedEvent.Change change) {
